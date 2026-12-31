@@ -13,6 +13,7 @@ pub use portable::job;
 pub mod navigation;
 mod rolling;
 pub use rolling::rolling;
+pub mod spacer;
 mod supply;
 pub use supply::stream;
 mod camera;

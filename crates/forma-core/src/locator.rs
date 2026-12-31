@@ -1,6 +1,7 @@
 //! Measured assembly and proof load of the two-pocket locator (issues #81 and #124).
 //! The host feeds completed native actions directly. Queries cannot supply poses,
 //! select a control arm, change tolerances or advance the simulation.
+pub mod forming;
 mod load;
 use crate::observation::Observation;
 use serde::Deserialize;

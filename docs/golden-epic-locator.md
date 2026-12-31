@@ -4,6 +4,9 @@
 assembly in simulation. The resulting fixture is **unverified** and unavailable
 to the production planner as a tool. Load testing belongs to #83.
 
+The [inventory-fed forming experiment](inventory-spacer-cell.md) covers physical feed,
+permanent compression, gauging, ejection and jam recovery in a separate cell.
+
 ## Design and inputs
 
 The [order](../fixtures/production/locator/order.json) starts with a fixed,

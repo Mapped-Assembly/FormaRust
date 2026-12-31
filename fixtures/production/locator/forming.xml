@@ -1,0 +1,76 @@
+<mujoco model="spacer forming cell v1">
+  <option timestep=".001" integrator="implicitfast" cone="elliptic" iterations="80"/>
+  <default>
+    <geom type="box" friction=".25 .003 .0001" solref=".003 1" solimp=".95 .99 .001"/>
+    <joint type="slide"/>
+    <position kp="4000" kv="40" forcerange="-2 2"/>
+  </default>
+  <worldbody>
+    <!-- Magazine and cross-feed at Y=-100 mm, die at zero, outfeed beyond +35. -->
+    <geom name="magazine" pos="-.055 -.100 -.005" size=".100 .065 .005"/>
+    <geom name="die" pos="0 0 -.005" size=".05 .035 .005"/>
+    <geom name="outfeed" pos="0 .1175 -.005" size=".05 .0825 .005"/>
+    <geom name="rail1" pos="-.082 -.120 .009" size=".061 .003 .009"/>
+    <geom name="rail2" pos="-.082 -.080 .009" size=".061 .003 .009"/>
+    <geom name="fence" pos=".023 -.100 .009" size=".003 .02 .009"/>
+    <!-- Two 20 g crushable spacers. The web between faces is a passive
+         elastoplastic spring. Neither the free root nor the web has a drive. -->
+    <body name="A" pos="-.048 -.100 .0041">
+      <freejoint/>
+      <geom name="baseA" size=".019 .016 .004" mass=".014"/>
+      <site name="bottomA" pos="0 0 -.004"/>
+      <body name="capA" pos="0 0 .011">
+        <joint name="webA" axis="0 0 -1" range="-.001 .0058" stiffness="4000" springyield=".001" damping="6"/>
+        <geom name="faceA" size=".019 .016 .001" mass=".006"/>
+        <site name="topA" pos="0 0 .001"/>
+      </body>
+    </body>
+    <body name="B" pos="-.088 -.100 .0041">
+      <freejoint/>
+      <geom name="baseB" size=".019 .016 .004" mass=".014"/>
+      <site name="bottomB" pos="0 0 -.004"/>
+      <body name="capB" pos="0 0 .011">
+        <joint name="webB" axis="0 0 -1" range="-.001 .0058" stiffness="4000" springyield=".001" damping="6"/>
+        <geom name="faceB" size=".019 .016 .001" mass=".006"/>
+        <site name="topB" pos="0 0 .001"/>
+      </body>
+    </body>
+    <body name="index" pos="-.114 -.100 .004">
+      <joint name="index" axis="1 0 0"/>
+      <geom name="index" size=".005 .014 .003" mass=".1"/>
+    </body>
+    <body name="ram" pos="0 -.125 .004">
+      <joint name="ram" axis="0 1 0"/>
+      <geom name="ram" size=".015 .005 .003" mass=".1"/>
+    </body>
+    <body name="gate" pos="0 -.055 .029" gravcomp="1">
+      <joint name="gate" axis="0 0 -1"/>
+      <geom name="gate" size=".018 .003 .008" mass=".1"/>
+    </body>
+    <body name="seat" pos="-.025 0 .004">
+      <joint name="seat" axis="1 0 0"/>
+      <geom name="seat" size=".005 .014 .003" mass=".1"/>
+    </body>
+    <body name="stop" pos=".025 0 .0065">
+      <joint name="stop" axis="1 0 0"/>
+      <geom name="stop" size=".005 .020 .006" mass=".1"/>
+    </body>
+    <body name="punch" pos="0 0 .030" gravcomp="1">
+      <joint name="punch" axis="0 0 -1"/>
+      <geom name="punch" size=".010 .013 .005" mass=".1"/>
+    </body>
+    <body name="probe" pos=".014 0 .029" gravcomp="1">
+      <joint name="probe" axis="0 0 -1"/>
+      <geom name="probe" size=".002 .005 .004" mass=".05"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="index" joint="index" ctrlrange="0 .091"/>
+    <position name="ram" joint="ram" ctrlrange="0 .216"/>
+    <position name="gate" joint="gate" ctrlrange="0 .020"/>
+    <position name="seat" joint="seat" ctrlrange="0 .007" forcerange="-.55 .55"/>
+    <position name="stop" joint="stop" ctrlrange="0 .010" kp="20000" kv="85"/>
+    <position name="punch" joint="punch" ctrlrange="0 .015" kp="20000" kv="85" forcerange="-8 8"/>
+    <position name="probe" joint="probe" ctrlrange="0 .016" kp="500" kv="10" forcerange="-.24 .24"/>
+  </actuator>
+</mujoco>
