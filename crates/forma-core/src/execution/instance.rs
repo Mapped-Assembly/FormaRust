@@ -199,7 +199,6 @@ impl Execution {
             lineage: vec![],
             epoch: request.identity.epoch.clone(),
             revision: 0,
-            integrated_steps: 0,
             pause_revisions: vec![],
             definitions: vec![],
             requests: BTreeMap::new(),

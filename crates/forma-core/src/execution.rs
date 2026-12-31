@@ -408,6 +408,7 @@ impl Leg {
 /// Rust-owned execution state, shared by native and WASM hosts.
 #[derive(Clone)]
 pub struct Execution {
+    integrated_steps: u64,
     truck: Option<Box<truck::Dispatch>>,
     lanes: BTreeMap<String, Execution>,
     leg: Option<Leg>,
@@ -454,7 +455,6 @@ struct Interactive {
     target: Option<Value>,
     epoch: String,
     revision: u64,
-    integrated_steps: u64,
     // Revision immediately before each pause. Only resumed runs can be saved.
     pause_revisions: Vec<u64>,
     definitions: Vec<Action>,
@@ -677,7 +677,6 @@ impl Execution {
             target: None,
             epoch,
             revision: 0,
-            integrated_steps: 0,
             pause_revisions: vec![],
             definitions: vec![],
             requests: BTreeMap::new(),
@@ -1005,6 +1004,7 @@ impl Execution {
             None
         };
         let mut result = Self {
+            integrated_steps: 0,
             truck: None,
             lanes: BTreeMap::new(),
             leg: None,
@@ -1082,6 +1082,7 @@ impl Execution {
         // Keep ordinary Clone lossless for live checkpoints. Build this branch
         // explicitly so neither history is even temporarily materialized.
         Ok(Self {
+            integrated_steps: self.integrated_steps,
             truck: None,
             lanes: self.lanes.clone(),
             leg: self.leg.clone(),
@@ -1105,7 +1106,6 @@ impl Execution {
                 target: session.target.clone(),
                 epoch: session.epoch.clone(),
                 revision: session.revision,
-                integrated_steps: session.integrated_steps,
                 pause_revisions: session.pause_revisions.clone(),
                 definitions: session.definitions.clone(),
                 requests: BTreeMap::new(),
@@ -1134,6 +1134,11 @@ impl Execution {
             closure_measurements: self.closure_measurements.clone(),
             held_grasp: self.held_grasp.clone(),
         })
+    }
+
+    /// Validated physics samples on this timeline, including restored steps.
+    pub fn integrated_steps(&self) -> u64 {
+        self.integrated_steps
     }
 
     /// Current validated simulation time, without serializing execution history.
@@ -1353,11 +1358,7 @@ impl Execution {
             transfer.authorize(agent.and_then(|b| b.target["instance_id"].as_str()))?;
         }
         let pending = if let Some(stock) = &session.stock {
-            stock.stage(
-                &request,
-                &action.1,
-                (self.feedback.time_s / self.timestep).round() as u64,
-            )?
+            stock.stage(&request, &action.1, self.integrated_steps)?
         } else {
             None
         };
@@ -1789,6 +1790,7 @@ impl Execution {
             leg.origin = leg.position(&self.feedback)?;
             leg.started = self.feedback.time_s;
             lane.controls.clone_from(&self.controls);
+            lane.integrated_steps = self.integrated_steps;
             lane.feedback = self.feedback.clone();
             lane.status = "running".into();
             lane.begin();
@@ -1841,7 +1843,7 @@ impl Execution {
             let result = self.consume(fraction);
             if result.is_ok() {
                 if let Some(s) = &mut self.interactive {
-                    let tick = s.integrated_steps;
+                    let tick = self.integrated_steps;
                     let boundary =
                         (self.status == "waiting_for_action").then_some(self.error.is_none());
                     if let Some(batch) = &mut s.batch {
@@ -1910,6 +1912,7 @@ impl Execution {
         let previous = self.current;
         for (job, fraction) in fractions {
             let lane = self.lanes.get_mut(&job).unwrap();
+            lane.integrated_steps = self.integrated_steps;
             lane.feedback = self.feedback.clone();
             if let Err(error) = lane.consume(fraction) {
                 lane.status = "faulted".into();
@@ -2500,17 +2503,19 @@ impl Execution {
             self.record_fault("physics_clock", &error, Some(&feedback));
             return Err(error);
         }
+        // Commit the clock and feedback together. Trial executions advance
+        // only their own copy until the host accepts the candidate.
+        self.integrated_steps = self
+            .integrated_steps
+            .checked_add(1)
+            .ok_or_else(|| fail("Physics step counter exhausted"))?;
         let previous = std::mem::replace(&mut self.feedback, feedback);
         // Refresh evidence from the accepted sample without applying a second control step.
         self.maintain_grasp(false);
         if let Some(transfer) = self.interactive.as_mut().and_then(|s| s.transfer.as_mut()) {
             transfer.sample(&self.feedback);
         }
-        // Only a validated sample advances the physical clock.
-        if let Some(session) = self.interactive.as_mut() {
-            session.integrated_steps += 1;
-            session.revision = session.revision.saturating_add(1);
-        }
+        self.bump_revision();
         Ok(previous)
     }
     /// Advance idle physics for a bounded interval while retaining current actuator controls.
@@ -2625,7 +2630,7 @@ impl Execution {
 
     /// Immutable execution report. Display code cannot advance or mutate it.
     pub fn snapshot(&self) -> Value {
-        let mut report = json!({"status":self.status,"action_index":self.current,"action_count":self.actions.len(),"feedback":self.feedback,"receipts":self.receipts,"error":self.error});
+        let mut report = json!({"tick":self.integrated_steps,"status":self.status,"action_index":self.current,"action_count":self.actions.len(),"feedback":self.feedback,"receipts":self.receipts,"error":self.error});
         if self.recovery.is_some() {
             report["recovery"] = self.recovery_report(&self.status);
         }
@@ -2691,7 +2696,6 @@ impl Execution {
             if let Some(program) = &session.program {
                 report["program"] = program.snapshot();
             }
-            report["tick"] = json!(session.integrated_steps);
             report["epoch"] = json!(session.epoch);
             report["runtime_revision"] = json!(session.revision);
             report["requests"] = json!(requests

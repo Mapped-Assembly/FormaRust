@@ -28,7 +28,11 @@ export interface LiveFactorySnapshot {
 }
 export interface ExecutionSnapshot {
  factory?:LiveFactorySnapshot | {mode:'mujoco_transfer';[key:string]:unknown};
- frozen?:boolean; tick?:number; runtime_revision?:number;
+ /** Accepted physics samples, including those restored by the runtime. */
+ tick:number;
+ /** Interactive command authorization, including pause and resume. */
+ runtime_revision?:number;
+ frozen?:boolean;
  /** Worker pacing only. Excluded from simulation state and checkpoint bytes. */
  clock?:{owner:'timer'|'manual'|'agent'; limitedMs:number; overruns:number};
  target?:{run_id:string;[key:string]:unknown}|null;

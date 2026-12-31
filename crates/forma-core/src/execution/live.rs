@@ -653,7 +653,6 @@ impl Execution {
             let s = self.interactive.as_ref().unwrap();
             if s.program.as_ref().unwrap().snapshot() != *expected
                 || Self::recorded_moves(s)? != cursor.moves
-                || (!self.is_running() && cursor.remainder != 0.)
             {
                 return Err(fail("Program evidence or commands differ from replay"));
             }
@@ -662,6 +661,7 @@ impl Execution {
         }
         if self.live_tick()? != cursor.tick
             || self.runtime_revision() != Some(cursor.revision)
+            || (!self.is_running() && cursor.remainder != 0.)
             || self.controls != cursor.controls
             || self.elapsed != cursor.elapsed
             || self.satisfied != cursor.satisfied
@@ -744,7 +744,7 @@ impl Execution {
             {
                 self.pause();
                 self.start()?;
-            } else if session.integrated_steps < cursor.tick {
+            } else if self.integrated_steps < cursor.tick {
                 step(self, engine)?;
             } else {
                 break;
@@ -808,7 +808,7 @@ impl Execution {
     pub fn live_tick(&self) -> Result<u64, Error> {
         self.interactive
             .as_ref()
-            .map(|s| s.integrated_steps)
+            .map(|_| self.integrated_steps)
             .ok_or_else(|| fail("Expected interactive workcell"))
     }
 

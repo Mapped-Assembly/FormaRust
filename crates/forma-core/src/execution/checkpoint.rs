@@ -155,7 +155,7 @@ impl Execution {
             version: 2,
             completed,
             binding,
-            tick: (self.time_s() / self.timestep).round() as u64,
+            tick: self.integrated_steps,
             timestep_s: self.timestep,
             action_index: self.current,
             action_id: action.action_id.clone(),
@@ -262,6 +262,7 @@ impl Execution {
         {
             return Err(bad());
         }
+        restored.integrated_steps = saved.tick;
         restored.feedback = actual;
         restored.receipts = saved.receipts[..i].to_vec();
         restored.status = "paused".into();

@@ -233,6 +233,7 @@ fn restart_recovers_the_withdrawn_plate_only_with_matching_engine_feedback() {
 fn a_whole_tick_rejects_tunneling_and_invalid_samples_without_consuming_the_clock() {
     let run = bind(guard()).unwrap();
     let before = run.snapshot();
+    assert_eq!(before["accepted_tick"], 0);
     // A thin obstacle between two clear poses. The solver reported zero penetration.
     let (report, candidate) = run.trial_tick(&mut Scratch(sample(40., 0.002))).unwrap();
     assert!(!report.accepted && candidate.is_none());
@@ -250,6 +251,8 @@ fn a_whole_tick_rejects_tunneling_and_invalid_samples_without_consuming_the_cloc
         accepted["scene"]["instances"][0]["transform"]["translation_m"][0],
         0.001
     );
+    assert_eq!(accepted["accepted_tick"], 1);
+    assert_eq!(accepted["execution"]["tick"], accepted["accepted_tick"]);
     assert_eq!(accepted["execution"]["feedback"]["time_s"], 0.002);
     assert_eq!(run.snapshot(), before);
 }

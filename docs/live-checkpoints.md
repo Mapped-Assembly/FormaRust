@@ -235,7 +235,11 @@ The original four-input format with only `model.xml` remains byte compatible.
 | `factory` | Required for the factory profile. Includes the inclusive tick, opening lots, accepted lifecycle events, per-entity inventory, balances, resource capacities, locks, held resources, running and pending job IDs, gate completion ticks and in-flight job ID. |
 | `remaining` | Up to 31 unissued numeric waypoints bound to the last move's machine |
 
-The runtime increments `tick` only after a physics sample passes validation.
+`Execution::integrated_steps()` counts physics samples that pass feedback and
+timestep validation. All execution snapshots publish this count as `tick`.
+Interactive callers can also read it through `live_tick()`. Guarded trials
+advance a private copy until the host accepts the candidate. Dwell and shaft
+restores use the validated saved tick. Live restore rebuilds it by replay.
 A request, pause, resume, cancellation or rejected sample adds no physical time.
 Use `runtime_revision` for command authorization. An interactive pause preserves
 fractional time already accumulated. The worker's Save & pause freezes the host

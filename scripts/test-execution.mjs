@@ -42,6 +42,8 @@ async function execute(folder,packageName='machine-package.json',taskName='task.
  assert.equal(nativeReport.engine_version,'4.1.0');
  assert.equal(wasmReport.engine_version,nativeReport.engine_version);
  assert.equal(wasmReport.status,nativeReport.status);
+ assert(Number.isSafeInteger(wasmReport.tick) && wasmReport.tick > 0);
+ assert.equal(wasmReport.tick,nativeReport.tick);
  for(const [axis,value] of Object.entries(nativeReport.feedback.positions))
   assert(Math.abs(wasmReport.feedback.positions[axis]-value)<.2,`Final ${axis}: native/WASM disagreement`);
  assert.deepEqual(wasmReport.receipts.map(r=>r.action_id),nativeReport.receipts.map(r=>r.action_id));

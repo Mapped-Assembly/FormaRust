@@ -186,6 +186,32 @@ fn wait_fault_without_pair_telemetry_remains_terminal_and_unknown() {
 }
 
 #[test]
+fn a_rejected_second_sample_preserves_the_accepted_clock() {
+    for rejected in [feedback(0.02, 3.25), feedback(0.03, 0.)] {
+        let mut run = runtime();
+        dispatch(&mut run);
+        let mut engine = OneSample(feedback(0.01, 3.), 0);
+        run.advance_live(1, &mut engine).unwrap();
+        run.advance(0.005, &mut engine).unwrap();
+        run.pause();
+        run.pause();
+        run.advance(0.1, &mut engine).unwrap();
+        run.start().unwrap();
+        assert_eq!(engine.1, 1);
+        assert_eq!(run.runtime_revision(), Some(4));
+        engine.0 = rejected;
+        assert!(run.advance(0.005, &mut engine).is_err());
+        assert_eq!(run.runtime_revision(), Some(5));
+        run.advance_live(1, &mut engine).unwrap();
+        assert_eq!(engine.1, 2);
+        assert_eq!(run.integrated_steps(), 1);
+        assert_eq!(run.live_tick().unwrap(), 1);
+        assert_eq!(run.snapshot()["tick"], 1);
+        assert_eq!(run.time_s(), 0.01);
+    }
+}
+
+#[test]
 fn nonviolating_contact_does_not_create_fault() {
     let mut runtime = runtime();
     let mut engine = OneSample(feedback(0.01, 3.0), 0);
