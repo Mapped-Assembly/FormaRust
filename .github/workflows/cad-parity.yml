@@ -61,6 +61,7 @@ jobs:
         run: |
           npm ci --prefix bindings/studio
           python scripts/render372/run.py
+          python scripts/render372/replay.py --out target/render372/fleet
       - uses: actions/upload-artifact@v4
         if: always()
         with:
