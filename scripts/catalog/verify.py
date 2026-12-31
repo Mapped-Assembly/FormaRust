@@ -45,6 +45,7 @@ BASELINE = {
     "carton-recovery": "physics",
     "textile-mill": "ledger",
     "mill-packaging": "ledger",
+    "mill-xy": "mixed",
     "microquad-assembly": "missing",
     "lab-process": "missing",
     "lab-workbench": "design",
@@ -63,6 +64,7 @@ INSTALLED = {
     "installed-shipping-yard": ("#126 P2", "physics"),
     "installed-locator": ("#126 P3", "physics"),
     "installed-moisture": ("#126 P3", "study"),
+    "installed-mill": ("#126 P3", "physics"),
 }
 PROJECT_INPUTS = {
     "physics": (

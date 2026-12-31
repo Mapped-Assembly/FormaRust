@@ -54,6 +54,9 @@ impl Project {
                 vec!["physics.interactive", "inventory"],
             ),
             Some(_) => return Err("instance: select the transfer owner".into()),
+            None if config.get("live_process").is_some() => {
+                ("measured_process", vec!["physics.interactive", "inventory"])
+            }
             None if config.get("live_batch").is_some() => {
                 ("confirmed_batch", vec!["physics.interactive", "inventory"])
             }
@@ -84,7 +87,16 @@ impl Project {
             .as_array()
             .and_then(|items| items.iter().find(|m| m["instance_id"] == self.instance))
             .ok_or("instance: no authorized position action")?;
-        if predicate == "confirmed_batch" {
+        if predicate == "measured_process" {
+            if !matches!(self.position, Position::Axes(_))
+                || self.unit != "per_axis"
+                || !self.shifts.is_empty()
+            {
+                return Err(
+                    "position: process requires a complete per_axis goal without shifts".into(),
+                );
+            }
+        } else if predicate == "confirmed_batch" {
             if !matches!(self.position, Position::Axes(_))
                 || self.unit != "mm"
                 || !self.shifts.is_empty()
@@ -318,7 +330,10 @@ fn machine(root: &Path, definition: &[u8], html: bool) -> Result<Trial> {
         .as_array()
         .and_then(|moves| moves.last())
         .ok_or("Missing project receipt")?["status"];
-    let (accepted, rejection) = if let Some(batch) = state["inventory"].get("batch") {
+    let (accepted, rejection) = if let Some(process) = state["inventory"].get("process") {
+        let completed = process["status"] == "completed" && process["ledger"]["shipped"] == true;
+        (completed, (!completed).then_some("UNCONFIRMED"))
+    } else if let Some(batch) = state["inventory"].get("batch") {
         let completed = batch["status"] == "completed";
         (completed, (!completed).then_some("UNCONFIRMED"))
     } else if let Some(reply) = &decision {

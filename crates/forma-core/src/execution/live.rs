@@ -167,6 +167,7 @@ pub fn check_inputs(files: &Files) -> Result<Option<String>, Error> {
     }
     if paths.len() == 1
         && config.get("live_inventory").is_none()
+        && config.get("live_process").is_none()
         && model == "model.xml"
         && (config.get("cartesian").is_none() || config.get("instance_controls").is_some())
     {
@@ -298,6 +299,9 @@ impl Cursor {
                 "Inventory requires an exclusive pinned instance workcell",
             ));
         }
+        if config.get("live_process").is_some() != (cursor.profile == "interactive-process/1") {
+            return Err(fail("Invalid process profile"));
+        }
         let program = config.get("live_program").is_some();
         if program != (cursor.profile == PROGRAM)
             || program != cursor.program.is_some()
@@ -369,6 +373,12 @@ impl Cursor {
                 .is_some_and(|v| v.get("batch").is_some())
             {
                 "interactive-batch/1"
+            } else if self
+                .inventory
+                .as_ref()
+                .is_some_and(|v| v.get("process").is_some())
+            {
+                "interactive-process/1"
             } else if self.inventory.is_some() {
                 "interactive-inventory/1"
             } else if factory_profile {
@@ -530,10 +540,12 @@ impl Execution {
             .interactive
             .as_ref()
             .ok_or_else(|| fail("Expected interactive execution"))?;
-        if session.program.as_ref().is_some_and(|p| !p.started()) {
+        if session.program.as_ref().is_some_and(|p| !p.started())
+            || (session.process.is_some() && session.requests.is_empty())
+        {
             return Err(fail("Start the pinned program before capture"));
         }
-        if session.batch.is_some() && !remaining.is_empty() {
+        if (session.batch.is_some() || session.process.is_some()) && !remaining.is_empty() {
             return Err(fail("Batch commands must come from the pinned program"));
         }
         let target = session.target.clone().unwrap_or(Value::Null);
@@ -567,6 +579,8 @@ impl Execution {
                 "interactive-transfer/1"
             } else if session.batch.is_some() {
                 "interactive-batch/1"
+            } else if session.process.is_some() {
+                "interactive-process/1"
             } else if session.inventory.is_some() {
                 "interactive-inventory/1"
             } else if session.production.is_some() {
@@ -689,7 +703,17 @@ impl Execution {
                     inventory.restore(state, cursor.tick)?
                 }
             }
-            (None, None) => {}
+            (None, Some(state)) if session.process.is_some() => {
+                if session.inventory_snapshot().as_ref() != Some(state)
+                    || !cursor.remaining.is_empty()
+                    || session.process.as_ref().unwrap().running() != (self.status == "running")
+                {
+                    return Err(fail(
+                        "Process evidence or command history differs from replay",
+                    ));
+                }
+            }
+            (None, None) if session.process.is_none() => {}
             _ => return Err(fail("Live inventory configuration and checkpoint differ")),
         }
         if let Some(edge) = cursor.lineage.last() {
@@ -781,16 +805,16 @@ impl Execution {
             .interactive
             .as_mut()
             .ok_or_else(|| fail("Expected interactive workcell"))?;
+        if session.process.is_some() || session.batch.is_some() {
+            if serde_json::from_str::<String>(input).ok().as_deref() != Some("inspect") {
+                return Ok(serde_json::json!({"ok":false,"error":{"code":"EVIDENCE_REQUIRED"}}));
+            }
+            return Ok(serde_json::json!({"ok":true,"state":session.inventory_snapshot()}));
+        }
         let inventory = session
             .inventory
             .as_mut()
             .ok_or_else(|| fail("No live inventory"))?;
-        if let Some(batch) = &session.batch {
-            if serde_json::from_str::<String>(input).ok().as_deref() != Some("inspect") {
-                return Ok(serde_json::json!({"ok":false,"error":{"code":"EVIDENCE_REQUIRED"}}));
-            }
-            return Ok(serde_json::json!({"ok":true,"state":batch.snapshot(inventory)}));
-        }
         let result = match &mut session.transfer {
             Some(t) => t.request(inventory, input, tick, self.status == "waiting_for_action"),
             None => inventory.request(input, tick),

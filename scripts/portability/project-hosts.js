@@ -30,8 +30,8 @@ window.Worker = class extends Worker {
       if (status === 'waiting_for_action') {
         const moves = requests.map(({action_id, status}) => ({action_id, status}));
         probe.final = {feedback, status, tick, moves, receipts, lineage};
-        if (data.snapshot.inventory?.batch) probe.final.inventory = data.snapshot.inventory;
-        const {program, study, result} = data.snapshot;
+        const {inventory, program, study, result} = data.snapshot;
+        if (inventory?.batch || inventory?.process) probe.final.inventory = inventory;
         if (program) probe.final.trial = {program};
         if (study) {
           probe.final.trial = {study, result};

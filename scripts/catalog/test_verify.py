@@ -87,6 +87,7 @@ class InventoryTests(unittest.TestCase):
             ("installed-shipping-yard", "mixed"),
             ("installed-locator", "study"),
             ("installed-moisture", "physics"),
+            ("installed-mill", "ledger"),
         ):
             row = self.rows[name]
             sources = row[2].split()
@@ -135,6 +136,9 @@ class InventoryTests(unittest.TestCase):
             "mixed-transfer-123",
             "installed-comparison",
             "moisture-retention",
+            "textile-mill",
+            "mill-packaging",
+            "mill-xy",
         ):
             with self.subTest(name=name), self.assertRaisesRegex(
                 ValueError, f"expected {BASELINE[name]}"

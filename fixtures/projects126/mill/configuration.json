@@ -1,0 +1,485 @@
+{
+  "artifacts": [
+    {
+      "path": "model.xml",
+      "sha256": "e63b991bbb77d6e2150a4198c7e8bfe2edd01fcf1c02cb5f77f34e0bc23cd386"
+    }
+  ],
+  "bindings": {
+    "axis-feed-press": {
+      "actuator": "servo-feed-press",
+      "joint": "axis-feed-press",
+      "control": "position"
+    },
+    "axis-feed": {
+      "actuator": "servo-feed",
+      "joint": "axis-feed",
+      "control": "position"
+    },
+    "axis-film-press": {
+      "actuator": "servo-film-press",
+      "joint": "axis-film-press",
+      "control": "position"
+    },
+    "axis-film": {
+      "actuator": "servo-film",
+      "joint": "axis-film",
+      "control": "position"
+    },
+    "axis-cutter": {
+      "actuator": "servo-cutter",
+      "joint": "axis-cutter",
+      "control": "position"
+    },
+    "axis-pusher": {
+      "actuator": "servo-pusher",
+      "joint": "axis-pusher",
+      "control": "position"
+    },
+    "axis-gate": {
+      "actuator": "servo-gate",
+      "joint": "axis-gate",
+      "control": "position"
+    },
+    "axis-closer": {
+      "actuator": "servo-closer",
+      "joint": "axis-closer",
+      "control": "position"
+    },
+    "axis-pallet": {
+      "actuator": "servo-pallet",
+      "joint": "axis-pallet",
+      "control": "position"
+    }
+  },
+  "definition": {
+    "machine_id": "textile-mill",
+    "axes": [
+      {
+        "axis_id": "axis-feed-press",
+        "label": "Feed pressure",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 120,
+        "neutral": 0,
+        "max_rate": 400
+      },
+      {
+        "axis_id": "axis-feed",
+        "label": "Cloth draw",
+        "unit": "degree",
+        "minimum": 0,
+        "maximum": 3610,
+        "neutral": 0,
+        "max_rate": 1200
+      },
+      {
+        "axis_id": "axis-film-press",
+        "label": "Wrap pressure",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 120,
+        "neutral": 0,
+        "max_rate": 400
+      },
+      {
+        "axis_id": "axis-film",
+        "label": "Film draw",
+        "unit": "degree",
+        "minimum": 0,
+        "maximum": 1450,
+        "neutral": 0,
+        "max_rate": 1200
+      },
+      {
+        "axis_id": "axis-cutter",
+        "label": "Edge knife",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 120,
+        "neutral": 0,
+        "max_rate": 400
+      },
+      {
+        "axis_id": "axis-pusher",
+        "label": "Shuttle",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 1300,
+        "neutral": 0,
+        "max_rate": 650
+      },
+      {
+        "axis_id": "axis-gate",
+        "label": "Jam gate",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 420,
+        "neutral": 0,
+        "max_rate": 750
+      },
+      {
+        "axis_id": "axis-closer",
+        "label": "Carton seal",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 120,
+        "neutral": 0,
+        "max_rate": 400
+      },
+      {
+        "axis_id": "axis-pallet",
+        "label": "Dispatch",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 650,
+        "neutral": 0,
+        "max_rate": 450
+      }
+    ]
+  },
+  "format": "forma.mujoco-joints",
+  "instance_controls": {
+    "instances": {
+      "mill": {
+        "action": "run-mill",
+        "asset_id": "mill-line",
+        "asset_version": 1,
+        "source_digest": "e63b991bbb77d6e2150a4198c7e8bfe2edd01fcf1c02cb5f77f34e0bc23cd386",
+        "body": "mount",
+        "axis": "axis-feed-press",
+        "primary_link": "feed-press",
+        "additional_axes": {
+          "axis-feed": "feed",
+          "axis-film-press": "film-press",
+          "axis-film": "film",
+          "axis-cutter": "cutter",
+          "axis-pusher": "pusher",
+          "axis-gate": "gate",
+          "axis-closer": "closer",
+          "axis-pallet": "pallet"
+        }
+      }
+    },
+    "run_id": "boot-mill-0-run",
+    "scene_id": "mill",
+    "scene_revision": 4,
+    "world_id": "workshop"
+  },
+  "interactive_actions": [
+    "run-mill"
+  ],
+  "model": "model.xml",
+  "version": 1,
+  "live_process": {
+    "owner": "mill",
+    "materials": {
+      "yarn": {
+        "at": "mill",
+        "source": "lot-08",
+        "entity": {
+          "id": "yarn",
+          "components": [
+            {
+              "material": "cotton",
+              "unit": "mg",
+              "quantity": 5000000
+            }
+          ]
+        }
+      },
+      "core": {
+        "at": "mill",
+        "source": "rack-2",
+        "entity": {
+          "id": "core",
+          "components": [
+            {
+              "material": "tube",
+              "unit": "piece",
+              "quantity": 1
+            }
+          ]
+        }
+      },
+      "film": {
+        "at": "mill",
+        "source": "spool-7",
+        "entity": {
+          "id": "film",
+          "components": [
+            {
+              "material": "polymer",
+              "unit": "mm",
+              "quantity": 6000
+            }
+          ]
+        }
+      },
+      "label": {
+        "at": "mill",
+        "source": "tray-1",
+        "entity": {
+          "id": "label",
+          "components": [
+            {
+              "material": "sticker",
+              "unit": "piece",
+              "quantity": 1
+            }
+          ]
+        }
+      },
+      "pallet": {
+        "at": "mill",
+        "source": "stack-4",
+        "entity": {
+          "id": "pallet",
+          "components": [
+            {
+              "material": "wood-pallet",
+              "unit": "piece",
+              "quantity": 1
+            }
+          ]
+        }
+      },
+      "blank": {
+        "at": "mill",
+        "source": "truck-5/line-1",
+        "entity": {
+          "id": "blank",
+          "components": [
+            {
+              "material": "cardboard",
+              "unit": "piece",
+              "quantity": 1
+            }
+          ]
+        }
+      },
+      "output": {
+        "cloth": "cloth",
+        "trim": "trim",
+        "roll": "roll",
+        "remainder": "remainder",
+        "scrap": "scrap",
+        "offcut": "offcut",
+        "yarn_left": "yarn-left",
+        "box": "box",
+        "wip": "wip"
+      },
+      "raw_width_mm": 400,
+      "linear_density_mg_per_mm": 1000,
+      "dock": "dock",
+      "carrier": "forklift-3",
+      "destination": "truck-9/manifest-3",
+      "min_cloth_mg": 4800000,
+      "min_film_applied_mm": 1950,
+      "min_film_efficiency_ppm": 950000
+    },
+    "steps": [
+      {
+        "phase": "setup",
+        "position": {
+          "axis-feed-press": 78,
+          "axis-feed": 0,
+          "axis-film-press": 0,
+          "axis-film": 0,
+          "axis-cutter": 0,
+          "axis-pusher": 0,
+          "axis-gate": 0,
+          "axis-closer": 0,
+          "axis-pallet": 0
+        }
+      },
+      {
+        "phase": "weave",
+        "position": {
+          "axis-feed-press": 78,
+          "axis-feed": 3600,
+          "axis-film-press": 0,
+          "axis-film": 0,
+          "axis-cutter": 0,
+          "axis-pusher": 0,
+          "axis-gate": 0,
+          "axis-closer": 0,
+          "axis-pallet": 0
+        }
+      },
+      {
+        "phase": "cut",
+        "position": {
+          "axis-feed-press": 78,
+          "axis-feed": 3600,
+          "axis-film-press": 0,
+          "axis-film": 0,
+          "axis-cutter": 72,
+          "axis-pusher": 0,
+          "axis-gate": 0,
+          "axis-closer": 0,
+          "axis-pallet": 0
+        }
+      },
+      {
+        "phase": "setup",
+        "position": {
+          "axis-feed-press": 0,
+          "axis-feed": 3600,
+          "axis-film-press": 0,
+          "axis-film": 0,
+          "axis-cutter": 0,
+          "axis-pusher": 0,
+          "axis-gate": 0,
+          "axis-closer": 0,
+          "axis-pallet": 0
+        }
+      },
+      {
+        "phase": "transfer",
+        "position": {
+          "axis-feed-press": 0,
+          "axis-feed": 3600,
+          "axis-film-press": 0,
+          "axis-film": 0,
+          "axis-cutter": 0,
+          "axis-pusher": 560,
+          "axis-gate": 0,
+          "axis-closer": 0,
+          "axis-pallet": 0
+        }
+      },
+      {
+        "phase": "setup",
+        "position": {
+          "axis-feed-press": 0,
+          "axis-feed": 3600,
+          "axis-film-press": 78,
+          "axis-film": 0,
+          "axis-cutter": 0,
+          "axis-pusher": 560,
+          "axis-gate": 0,
+          "axis-closer": 0,
+          "axis-pallet": 0
+        }
+      },
+      {
+        "phase": "wrap",
+        "position": {
+          "axis-feed-press": 0,
+          "axis-feed": 3600,
+          "axis-film-press": 78,
+          "axis-film": 1440,
+          "axis-cutter": 0,
+          "axis-pusher": 560,
+          "axis-gate": 0,
+          "axis-closer": 0,
+          "axis-pallet": 0
+        }
+      },
+      {
+        "phase": "setup",
+        "position": {
+          "axis-feed-press": 0,
+          "axis-feed": 3600,
+          "axis-film-press": 0,
+          "axis-film": 1440,
+          "axis-cutter": 0,
+          "axis-pusher": 560,
+          "axis-gate": 0,
+          "axis-closer": 0,
+          "axis-pallet": 0
+        }
+      },
+      {
+        "phase": "push",
+        "position": {
+          "axis-feed-press": 0,
+          "axis-feed": 3600,
+          "axis-film-press": 0,
+          "axis-film": 1440,
+          "axis-cutter": 0,
+          "axis-pusher": 1257,
+          "axis-gate": 0,
+          "axis-closer": 0,
+          "axis-pallet": 0
+        },
+        "clearance": {
+          "axis-feed-press": 0,
+          "axis-feed": 3600,
+          "axis-film-press": 0,
+          "axis-film": 1440,
+          "axis-cutter": 0,
+          "axis-pusher": 1257,
+          "axis-gate": 400,
+          "axis-closer": 0,
+          "axis-pallet": 0
+        }
+      },
+      {
+        "phase": "pack",
+        "position": {
+          "axis-feed-press": 0,
+          "axis-feed": 3600,
+          "axis-film-press": 0,
+          "axis-film": 1440,
+          "axis-cutter": 0,
+          "axis-pusher": 1257,
+          "axis-gate": 400,
+          "axis-closer": 73,
+          "axis-pallet": 0
+        }
+      },
+      {
+        "phase": "load",
+        "position": {
+          "axis-feed-press": 0,
+          "axis-feed": 3600,
+          "axis-film-press": 0,
+          "axis-film": 1440,
+          "axis-cutter": 0,
+          "axis-pusher": 1220,
+          "axis-gate": 400,
+          "axis-closer": 0,
+          "axis-pallet": 0
+        }
+      },
+      {
+        "phase": "ship",
+        "position": {
+          "axis-feed-press": 0,
+          "axis-feed": 3600,
+          "axis-film-press": 0,
+          "axis-film": 1440,
+          "axis-cutter": 0,
+          "axis-pusher": 1220,
+          "axis-gate": 400,
+          "axis-closer": 0,
+          "axis-pallet": 610
+        }
+      }
+    ],
+    "equipment": {
+      "roll": "roll",
+      "skid": "skid",
+      "bed": "bed",
+      "roll_radius_mm": 120,
+      "feed_axis": "axis-feed",
+      "film_axis": "axis-film",
+      "cutter_axis": "axis-cutter",
+      "press_axis": "axis-closer",
+      "pusher_axis": "axis-pusher",
+      "gate_axis": "axis-gate",
+      "pallet_axis": "axis-pallet",
+      "feed_radius_mm": 79.57747154594767,
+      "film_radius_mm": 79.57747154594767,
+      "dock_x_mm": 1840,
+      "load_x_mm": 1230,
+      "film_x_mm": 530,
+      "minimum_n": 30,
+      "support_n": 40,
+      "tolerance_mm": 8,
+      "dwell_s": 0.1
+    }
+  }
+}

@@ -7,6 +7,7 @@ pub mod instance;
 pub mod live;
 mod live_credentials;
 mod motion;
+mod process;
 mod program;
 mod stock;
 pub mod stream;
@@ -440,6 +441,7 @@ pub struct Execution {
 struct Interactive {
     program: Option<Box<program::Program>>,
     batch: Option<batch::Batch>,
+    process: Option<Box<process::Process>>,
     transfer: Option<transfer::Transfer>,
     inventory: Option<crate::factory::inventory::Live>,
     stock: Option<stock::Stock>,
@@ -650,12 +652,16 @@ impl Execution {
         allowed_axes: std::collections::BTreeSet<String>,
         allowed_actions: std::collections::BTreeSet<String>,
     ) -> Result<Self, Error> {
+        if config.get("live_process").is_some() {
+            return Err(fail("Process requires scoped observation"));
+        }
         if config.get("live_program").is_some() {
             return Err(fail("Gantry programs require scoped observation"));
         }
         let session = Interactive {
             program: None,
             batch: None,
+            process: None,
             transfer: None,
             inventory: None,
             stock: None,
@@ -1081,6 +1087,7 @@ impl Execution {
             interactive: Some(Interactive {
                 program: None,
                 batch: session.batch.clone(),
+                process: session.process.clone(),
                 transfer: session.transfer.clone(),
                 inventory: session.inventory.clone(),
                 stock: session.stock.clone(),
@@ -1328,6 +1335,9 @@ impl Execution {
         }
         if let Some(batch) = &session.batch {
             batch.authorize(agent, &request)?;
+        }
+        if let Some(process) = &session.process {
+            process.authorize(agent, &request)?;
         }
         if let Some(transfer) = &session.transfer {
             transfer.authorize(agent.and_then(|b| b.target["instance_id"].as_str()))?;
@@ -1787,10 +1797,13 @@ impl Execution {
         // Replay verifies each stored request separately. Both live clock
         // owners queue the next goal at the same measured boundary.
         if self.status == "waiting_for_action"
-            && self.interactive.as_ref().is_some_and(|s| s.batch.is_some())
+            && self
+                .interactive
+                .as_ref()
+                .is_some_and(|s| s.batch.is_some() || s.process.is_some())
         {
             let remainder = self.remainder;
-            self.continue_batch()?;
+            self.continue_sequence()?;
             self.remainder = remainder;
         }
         Ok(())
@@ -1803,13 +1816,19 @@ impl Execution {
             let result = self.consume(fraction);
             if result.is_ok() {
                 if let Some(s) = &mut self.interactive {
+                    let tick = s.revision - s.requests.len() as u64;
+                    let boundary =
+                        (self.status == "waiting_for_action").then_some(self.error.is_none());
                     if let Some(batch) = &mut s.batch {
                         batch.sample(
                             &self.feedback,
                             s.inventory.as_mut().expect("bound inventory"),
-                            s.revision - s.requests.len() as u64,
-                            (self.status == "waiting_for_action").then_some(self.error.is_none()),
+                            tick,
+                            boundary,
                         )?;
+                    }
+                    if let Some(process) = &mut s.process {
+                        process.sample(&self.feedback, tick, boundary)?;
                     }
                 }
             }
@@ -2475,7 +2494,7 @@ impl Execution {
             || self
                 .interactive
                 .as_ref()
-                .is_some_and(|s| s.program.is_some())
+                .is_some_and(|s| s.program.is_some() || s.process.is_some())
             || !seconds.is_finite()
             || seconds <= 0.0
             || seconds > 2.0
@@ -2642,7 +2661,7 @@ impl Execution {
                     report["receipts"][i]["run_id"] = r["target"]["run_id"].clone();
                 }
             }
-            if session.batch.is_some() {
+            if session.batch.is_some() || session.process.is_some() {
                 requests.sort_by_key(|(r, _)| r.expected_revision);
                 report["inventory"] = json!(session.inventory_snapshot());
             }

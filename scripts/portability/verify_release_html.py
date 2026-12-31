@@ -42,7 +42,7 @@ def check_package(bundle: Path, service: Path) -> Json:
 
     assert sha(checked(service)) == runtime["native_sha256"]
     assert runtime["native_mujoco"] == runtime["wasm_mujoco_package"] == "4.1.0"
-    for project in ("yard", "rotary", "transfer-line", "shipping-yard", "locator"):
+    for project in ("yard", "rotary", "transfer-line", "shipping-yard", "locator", "mill"):
         for name in (
             "project.json",
             "machine-package.json",
@@ -171,12 +171,16 @@ def exercise(bundle: Path, service: Path, output: Path, report: Json) -> None:
             browser, service, kit, fixtures, output / "projects"
         )
         assert report["projects"]["runtime"] == report["kits"]["live-kit"]
-        assert {"locator-clear", "locator-missing", "moisture-paired", "moisture-rain-exclusion"} <= set(
-            report["projects"]["cases"]
-        )
-        for case in report["projects"]["cases"]:
-            html = output / "projects" / case / "native/world.html"
-            audit_html(html, report["kits"]["live-kit"])
+        assert {
+            "locator-clear", "locator-missing", "moisture-paired", "moisture-rain-exclusion",
+            "mill-clear", "mill-recovered", "mill-blocked", "mill-narrow",
+            "mill-missed-film", "mill-missed-pack", "mill-slip", "mill-wrong-stop",
+        } <= set(report["projects"]["cases"])
+        for case, evidence in report["projects"]["cases"].items():
+            folder = output / "projects" / case
+            audit_html(folder / "native/world.html", report["kits"]["live-kit"])
+            if "retry_fork" in evidence:
+                audit_html(folder / "retry/retry.html", report["kits"]["live-kit"])
         for name in ("yard", "rotary", "rotary-blocked"):
             with TemporaryDirectory() as tmp:
                 report[name] = qualify(browser, kit, output, name, Path(tmp))
@@ -212,12 +216,13 @@ def exercise(bundle: Path, service: Path, output: Path, report: Json) -> None:
 
 
 def windows_trials(bundle: Path, service: Path, output: Path) -> Json:
-    """Run the installed CLI and export both trial profiles without browser tools."""
+    """Run the installed CLI and export the P3 projects without browser tools."""
+    from mill_evidence import mill_evidence
     from trial_evidence import locator_evidence, moisture_evidence
 
     evidence = {}
     kit = bundle / "runtime/live-kit"
-    for name in ("locator", "moisture"):
+    for name in ("locator", "moisture", "mill"):
         project = bundle / "fixtures/projects126" / name
         folder = output / name
         reply = subprocess.check_output(
@@ -227,14 +232,18 @@ def windows_trials(bundle: Path, service: Path, output: Path) -> Json:
         result = json.loads(reply)
         assert result == json.loads((folder / "result.json").read_bytes())
         assert result["accepted"] and (folder / "world.html").stat().st_size > 0
+        runs = {}
         for phase in ("start", "final"):
             checkpoint = folder / f"{phase}.forma.zip"
             assert sha(checkpoint.read_bytes()) == result[f"{phase}_sha256"]
-        evidence[name] = (
-            locator_evidence(result["program"], missing=False)
-            if name == "locator"
-            else moisture_evidence(result["result"])
-        )
+            with ZipFile(checkpoint) as archive:
+                runs[phase] = json.loads(archive.read("run.json"))
+        if name == "mill":
+            evidence[name] = mill_evidence(project, "clear", runs["start"], runs["final"], result)
+        elif name == "locator":
+            evidence[name] = locator_evidence(result["program"], missing=False)
+        else:
+            evidence[name] = moisture_evidence(result["result"])
     return evidence
 
 

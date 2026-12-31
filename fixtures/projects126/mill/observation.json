@@ -1,0 +1,121 @@
+{
+  "frame": {
+    "model_frame": "model",
+    "rotation": [
+      [
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        -1,
+        0
+      ]
+    ],
+    "scene_frame": "scene",
+    "translation_m": [
+      0,
+      0,
+      0
+    ]
+  },
+  "identity": {
+    "configuration_sha256": "84fedbadf0e1b3224b218eae0e669fe4c2543d100bb2af9a1c0ff0120e92e34b",
+    "epoch": "boot-mill-0",
+    "runtime_revision": 0,
+    "scene_revision": 4
+  },
+  "scene": {
+    "assets": [
+      {
+        "dimensions_xyz_m": [
+          2.5,
+          1.12,
+          0.8
+        ],
+        "filesystem_version": 1,
+        "id": "mill-line",
+        "manifest_path": "assets/mill-line/v1/manifest.json",
+        "source_digest": "e63b991bbb77d6e2150a4198c7e8bfe2edd01fcf1c02cb5f77f34e0bc23cd386"
+      }
+    ],
+    "coordinates": {
+      "handedness": "right",
+      "units": "m",
+      "up_axis": "Y"
+    },
+    "dependencies": [
+      {
+        "entity_id": "mill",
+        "id": "guard-mill",
+        "instance_id": "mill",
+        "kind": "runtime",
+        "runtime_owner": {
+          "epoch": "boot-mill-0",
+          "machine_id": "mill"
+        }
+      }
+    ],
+    "id": "mill",
+    "instances": [
+      {
+        "asset_id": "mill-line",
+        "asset_version": 1,
+        "id": "mill",
+        "name": "Textile mill and packing line",
+        "transform": {
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ],
+          "translation_m": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      }
+    ],
+    "regions": [],
+    "revision": 4,
+    "room_width_depth_height_m": [
+      26,
+      8,
+      5
+    ],
+    "schema_version": "0.3.0"
+  },
+  "scope": {
+    "agent_instances": [
+      "mill"
+    ],
+    "axes": [
+      "axis-feed-press",
+      "axis-feed",
+      "axis-film-press",
+      "axis-film",
+      "axis-cutter",
+      "axis-pusher",
+      "axis-gate",
+      "axis-closer",
+      "axis-pallet"
+    ],
+    "bodies": {
+      "mill": "mount"
+    },
+    "control": {
+      "instance_id": "mill",
+      "run_id": "boot-mill-0-run",
+      "world_id": "workshop"
+    },
+    "geoms": []
+  }
+}
