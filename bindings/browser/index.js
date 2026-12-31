@@ -632,10 +632,14 @@ async function loadMachine(files,packagePath,taskPath,wasmOptions,engineOptions,
 export function openWorkerRuntime(files,packagePath,taskPath,embedded){
  return new Promise((resolve,reject)=>{
   const worker=embedded?new Worker(embedded.workerUrl):new Worker(new URL('./worker.js',import.meta.url),{type:'module'});let current,frame,ready=false,error;
+  // Display acknowledgements depend on host cadence. Keep them entirely
+  // off the ordered simulation command stream shared with headless hosts.
+  const {port1:ack,port2:previewPort}=new MessageChannel();
   let next=0, closed=false;
   const pending=new Map();
   function disconnect(reason) {
    closed=true;
+   ack.close();
    worker.terminate();
    for(const call of pending.values())call.reject(Error(reason));
    pending.clear();
@@ -667,7 +671,7 @@ export function openWorkerRuntime(files,packagePath,taskPath,embedded){
    }
    if(data.error){fail(data.error);return;}
    current=data.snapshot;frame=data.frame;
-   if(data.preview)worker.postMessage({command:'previewReceived',preview:data.preview});
+   if(data.preview)ack.postMessage(data.preview);
    if(data.model){ready=true;resolve({model:data.model,engineVersion:data.engineVersion,
     start:()=>worker.postMessage({command:'start'}),pause:()=>worker.postMessage({command:'pause'}),cancel:()=>worker.postMessage({command:'cancel'}),
     snapshot:()=>({...current,error:error??current.error}),frame:()=>frame,axes:data.axes,pendingProgram:data.pendingProgram,
@@ -678,7 +682,13 @@ export function openWorkerRuntime(files,packagePath,taskPath,embedded){
     checkpoint:(op,steps=[])=>call('checkpoint',{op,steps,tick:current.tick}),
     dispose:()=>disconnect("Runtime disconnected")});}
   };
-  worker.postMessage({command:'load',boundedPreviews:true,files,packagePath,taskPath,policy:embedded?.policy,forma:embedded?.forma,mujoco:embedded?.mujoco});
+  try {
+   worker.postMessage({command:'load',previewPort,files,packagePath,taskPath,
+    policy:embedded?.policy,forma:embedded?.forma,mujoco:embedded?.mujoco},[previewPort]);
+  } catch(e) {
+   previewPort.close();
+   fail(String(e));
+  }
  });
 }
 

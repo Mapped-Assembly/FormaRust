@@ -35,8 +35,12 @@ async ({worker,host,material,chart,optimized,real,cold}) => {
   const Native=window.Worker;
   let done;
   const terminal=new Promise(resolve=>done=resolve);
-  const events=[];
+  const events=[],commands=[];
   window.Worker=class extends Native {
+    postMessage(message,...args){
+      commands.push(message.command);
+      super.postMessage(message,...args);
+    }
     constructor(...args){
       super(...args);
       let count=0;
@@ -84,6 +88,9 @@ async ({worker,host,material,chart,optimized,real,cold}) => {
   runtime.dispose();
   window.Worker=Native;
   URL.revokeObjectURL(url);
+  // A slow consumer may alter preview cadence, never solver commands.
+  const expected=real ? ['load','start'] : ['load','start','asset'];
+  check(JSON.stringify(commands)===JSON.stringify(expected),'unexpected worker commands '+commands);
   const previews=rows.filter(r=>r.preview);
   const peak=Math.max(...previews.map(({posted})=>previews.filter(r=>r.posted<=posted && r.end>=posted).length));
   check(previews.length>0 && (!optimized || peak<=1),'preview bound '+peak);

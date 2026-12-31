@@ -48,7 +48,9 @@ async function load({fault = false, boundedPreviews = false, finish = 52, failAt
     },
     clearInterval: id => timers.delete(id),
   });
-  const send = (command,preview) => self.onmessage({data: {command,preview,boundedPreviews}});
+  const previewPort = boundedPreviews ? {close() { this.onmessage = null; }} : undefined;
+  const acknowledge = data => previewPort.onmessage({data});
+  const send = command => self.onmessage({data: {command,previewPort:command==='load'?previewPort:undefined}});
   function step(ms) {
     for (let i = 0; i < ms; i += 4) {
       now += 4;
@@ -62,7 +64,7 @@ async function load({fault = false, boundedPreviews = false, finish = 52, failAt
     assert.equal(timers.size, 0);
   }
   await send('load');
-  return {send, step, idle, messages, timers, calls};
+  return {send, acknowledge, step, idle, messages, timers, calls};
 }
 
 test('ready and paused clocks sleep, resumed ticks and receipts match continuous execution', async () => {
@@ -122,11 +124,11 @@ test('slow host skips only replaceable frames, never receipts or completion', as
   assert.ok(first.preview);
   w.step(20);
   assert.deepEqual(w.messages.at(-1).snapshot.receipts,[{ticks:60}]);
-  await w.send('previewReceived',first.preview);
+  w.acknowledge(first.preview);
   w.step(20);
   const second = w.messages.at(-1);
   assert.equal(second.frame.ticks,80);
-  await w.send('previewReceived',first.preview);
+  w.acknowledge(first.preview);
   w.step(20);
   assert.equal(w.messages.at(-1),second);
   w.step(20);

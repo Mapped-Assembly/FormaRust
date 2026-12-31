@@ -5,7 +5,7 @@ import {fork_live} from './pkg/forma_wasm.js';
 let runtime, timer, last, sent;
 // Only opted-in hosts acknowledge replaceable timer previews. Commands,
 // receipts, faults and terminal snapshots never wait for display credit.
-let bounded = false, sequence = 0, outstanding = 0, lastEvent;
+let previewPort, sequence = 0, outstanding = 0, lastEvent;
 let frozen = false, loading = false, disposed = false;
 // Host diagnostics stay outside the Rust checkpoint and inventory clock.
 const maxIntervalMs = 100;
@@ -55,7 +55,7 @@ function publish(initial = false, now = performance.now(), periodic = false) {
   const snapshot = displaySnapshot();
   if (frozen || snapshot.status !== 'running') stop();
   let preview;
-  if (bounded) {
+  if (previewPort) {
     const event = eventKey(snapshot);
     if (periodic && snapshot.status === 'running' && event === lastEvent) {
       if (outstanding) {
@@ -119,13 +119,12 @@ function tick() {
 
 self.onmessage = async ({data}) => {
   try {
-    if (data.command === 'previewReceived') {
-      if (data.preview === outstanding) outstanding = 0;
-      return;
-    }
     if (data.command === 'load') {
       if (runtime || loading) throw Error('One runtime per worker');
-      bounded = data.boundedPreviews === true;
+      previewPort = data.previewPort;
+      if (previewPort) previewPort.onmessage = ({data:sequenceNumber}) => {
+        if (sequenceNumber === outstanding) outstanding = 0;
+      };
       loading = true;
       try {
         const wasm = data.forma ? {module_or_path:data.forma} : undefined;
@@ -226,6 +225,7 @@ self.onmessage = async ({data}) => {
       self.postMessage({reply: data.id, result});
     } else if (data.command === 'dispose') {
       disposed = true;
+      previewPort?.close();
       stop();
       runtime?.dispose();
       self.close();
