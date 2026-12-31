@@ -1538,14 +1538,7 @@ impl Execution {
         }
         self.remainder += seconds;
         while self.remainder + 1e-12 >= self.timestep && self.status == "running" {
-            if let Err(e) = self.tick(physics) {
-                self.error = Some(e.to_string());
-                self.status = "faulted".into();
-                self.remainder = 0.0;
-                self.bump_revision();
-                self.finish_request("faulted", Some(e.to_string()));
-                return Err(e);
-            }
+            self.tick(physics)?;
             self.remainder = (self.remainder - self.timestep).max(0.0);
         }
         Ok(())
@@ -1787,7 +1780,21 @@ impl Execution {
         Ok(())
     }
 
+    // Both clocks and idle waits must publish a terminal fault before returning
+    // the step error. Recoverable interactive timeouts finish normally in consume.
+    fn fault_step(&mut self, error: &Error) {
+        self.error = Some(error.to_string());
+        self.status = "faulted".into();
+        self.remainder = 0.0;
+        self.bump_revision();
+        self.finish_request("faulted", self.error.clone());
+    }
+
     fn tick<P: Physics>(&mut self, physics: &mut P) -> Result<(), Error> {
+        self.try_tick(physics).inspect_err(|e| self.fault_step(e))
+    }
+
+    fn try_tick<P: Physics>(&mut self, physics: &mut P) -> Result<(), Error> {
         if self
             .interactive
             .as_ref()
@@ -2505,21 +2512,18 @@ impl Execution {
         }
         let steps = (seconds / self.timestep).ceil() as usize;
         for _ in 0..steps {
-            if let Err(error) = self.sample(physics).and_then(|()| {
-                if let Some(factory) = self
-                    .interactive
-                    .as_mut()
-                    .and_then(|s| s.production.as_mut())
-                {
-                    factory.step(false)?;
-                }
-                Ok(())
-            }) {
-                self.error = Some(error.to_string());
-                self.status = "faulted".into();
-                self.bump_revision();
-                return Err(error);
-            }
+            self.sample(physics)
+                .and_then(|()| {
+                    if let Some(factory) = self
+                        .interactive
+                        .as_mut()
+                        .and_then(|s| s.production.as_mut())
+                    {
+                        factory.step(false)?;
+                    }
+                    Ok(())
+                })
+                .inspect_err(|e| self.fault_step(e))?;
         }
         Ok(())
     }

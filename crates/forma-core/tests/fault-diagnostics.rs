@@ -95,16 +95,75 @@ fn rejected_contact_sample_is_diagnostic_only_and_fault_is_terminal() {
     );
     assert_eq!(snapshot["requests"][0]["fault_diagnostic"], *diagnostic);
     assert_eq!(snapshot["feedback"]["time_s"], 0.0);
-    assert!(runtime.observation_feedback().is_err());
     let scoped = runtime
         .scoped_fault_diagnostic(&BTreeSet::from(["jaw".into()]))
         .unwrap();
     assert_eq!(scoped["penetration"]["violating_pairs"], json!([]));
     assert_eq!(scoped["penetration"]["withheld_pair_count"], 1);
+    assert_terminal(&mut runtime, &mut engine);
+}
+
+fn assert_terminal(runtime: &mut Execution, engine: &mut OneSample) {
+    let snapshot = runtime.snapshot();
+    assert_eq!(snapshot["status"], "faulted");
+    assert_eq!(snapshot["feedback_valid"], false);
+    assert!(runtime.observation_feedback().is_err());
     assert!(runtime.start().is_err());
-    assert!(runtime.wait(0.01, &mut engine).is_err());
-    runtime.advance(0.01, &mut engine).unwrap();
+    assert!(runtime.wait(0.01, engine).is_err());
+    runtime.advance(0.01, engine).unwrap();
+    runtime.advance_live(1, engine).unwrap();
     assert_eq!(engine.1, 1);
+    assert_eq!(runtime.snapshot(), snapshot);
+}
+
+#[test]
+fn live_and_timed_ticks_publish_identical_faults_and_accept_the_limit() {
+    for depth in [3.0, 3.25] {
+        let mut timed = runtime();
+        let mut live = runtime();
+        dispatch(&mut timed);
+        dispatch(&mut live);
+        let mut clock = OneSample(feedback(0.01, depth), 0);
+        let mut steps = OneSample(clock.0.clone(), 0);
+        let expected_fault = depth > 3.0;
+        assert_eq!(timed.advance(0.01, &mut clock).is_err(), expected_fault);
+        assert_eq!(live.advance_live(1, &mut steps).is_err(), expected_fault);
+        assert_eq!(live.snapshot(), timed.snapshot());
+        if expected_fault {
+            let receipt = live.request_receipt("request").unwrap();
+            assert_eq!(receipt["status"], "faulted");
+            assert_eq!(receipt["feedback_valid"], false);
+            assert_eq!(
+                receipt["fault_diagnostic"],
+                *live.fault_diagnostic().unwrap()
+            );
+            assert_eq!(live.time_s(), 0.0);
+            assert_terminal(&mut live, &mut steps);
+        } else {
+            assert_eq!(live.observation_feedback().unwrap().time_s, 0.01);
+            assert!(live.fault_diagnostic().is_none());
+        }
+    }
+}
+
+#[test]
+fn live_action_timeout_retains_valid_feedback_and_allows_recovery() {
+    let mut runtime = runtime();
+    dispatch(&mut runtime);
+    // The measured axis stays at zero throughout the one-second move budget.
+    for tick in 1..=100 {
+        let mut engine = OneSample(feedback(f64::from(tick) * 0.01, 0.0), 0);
+        runtime.advance_live(1, &mut engine).unwrap();
+    }
+    let receipt = runtime.request_receipt("request").unwrap();
+    assert_eq!(receipt["status"], "timed_out");
+    assert_eq!(receipt["feedback_valid"], true);
+    assert_eq!(runtime.status(), "waiting_for_action");
+    assert!(runtime.fault_diagnostic().is_none());
+    runtime
+        .wait(0.01, &mut OneSample(feedback(1.01, 0.0), 0))
+        .unwrap();
+    assert_eq!(runtime.observation_feedback().unwrap().time_s, 1.01);
 }
 
 #[test]
@@ -119,7 +178,8 @@ fn wait_fault_without_pair_telemetry_remains_terminal_and_unknown() {
     assert!(diagnostic["action_id"].is_null());
     assert_eq!(diagnostic["penetration"]["pair_telemetry_complete"], false);
     assert_eq!(diagnostic["penetration"]["violating_pairs"], json!([]));
-    assert!(runtime.observation_feedback().is_err());
+    assert_eq!(runtime.time_s(), 0.0);
+    assert_terminal(&mut runtime, &mut engine);
 }
 
 #[test]
