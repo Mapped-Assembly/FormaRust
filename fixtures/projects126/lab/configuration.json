@@ -1,0 +1,608 @@
+{
+  "artifacts": [
+    {
+      "path": "model.xml",
+      "sha256": "c7b646617a805c0640d530763bee5e0562533cdeaf99340d821e5b5059cabe4b"
+    }
+  ],
+  "bindings": {
+    "axis-shuttle": {
+      "actuator": "servo-shuttle",
+      "joint": "axis-shuttle",
+      "control": "position"
+    },
+    "axis-reach": {
+      "actuator": "servo-reach",
+      "joint": "axis-reach",
+      "control": "position"
+    },
+    "axis-fork": {
+      "actuator": "servo-fork",
+      "joint": "axis-fork",
+      "control": "position"
+    },
+    "axis-water-1": {
+      "actuator": "servo-water-1",
+      "joint": "axis-water-1",
+      "control": "position"
+    },
+    "axis-reference-1": {
+      "actuator": "servo-reference-1",
+      "joint": "axis-reference-1",
+      "control": "position"
+    },
+    "axis-control-1": {
+      "actuator": "servo-control-1",
+      "joint": "axis-control-1",
+      "control": "position"
+    },
+    "axis-sample-1": {
+      "actuator": "servo-sample-1",
+      "joint": "axis-sample-1",
+      "control": "position"
+    },
+    "axis-drain-1": {
+      "actuator": "servo-drain-1",
+      "joint": "axis-drain-1",
+      "control": "position"
+    },
+    "axis-water-2": {
+      "actuator": "servo-water-2",
+      "joint": "axis-water-2",
+      "control": "position"
+    },
+    "axis-reference-2": {
+      "actuator": "servo-reference-2",
+      "joint": "axis-reference-2",
+      "control": "position"
+    },
+    "axis-control-2": {
+      "actuator": "servo-control-2",
+      "joint": "axis-control-2",
+      "control": "position"
+    },
+    "axis-sample-2": {
+      "actuator": "servo-sample-2",
+      "joint": "axis-sample-2",
+      "control": "position"
+    },
+    "axis-drain-2": {
+      "actuator": "servo-drain-2",
+      "joint": "axis-drain-2",
+      "control": "position"
+    },
+    "axis-water-3": {
+      "actuator": "servo-water-3",
+      "joint": "axis-water-3",
+      "control": "position"
+    },
+    "axis-reference-3": {
+      "actuator": "servo-reference-3",
+      "joint": "axis-reference-3",
+      "control": "position"
+    },
+    "axis-control-3": {
+      "actuator": "servo-control-3",
+      "joint": "axis-control-3",
+      "control": "position"
+    },
+    "axis-sample-3": {
+      "actuator": "servo-sample-3",
+      "joint": "axis-sample-3",
+      "control": "position"
+    },
+    "axis-drain-3": {
+      "actuator": "servo-drain-3",
+      "joint": "axis-drain-3",
+      "control": "position"
+    }
+  },
+  "definition": {
+    "machine_id": "blue-dye-bank",
+    "axes": [
+      {
+        "axis_id": "axis-shuttle",
+        "label": "Index lane",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 325,
+        "neutral": 0,
+        "max_rate": 490
+      },
+      {
+        "axis_id": "axis-reach",
+        "label": "Extend arm",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 165,
+        "neutral": 0,
+        "max_rate": 330
+      },
+      {
+        "axis_id": "axis-fork",
+        "label": "Lift carriage",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 23,
+        "neutral": 0,
+        "max_rate": 100
+      },
+      {
+        "axis_id": "axis-water-1",
+        "label": "UV-01 water",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 28,
+        "neutral": 0,
+        "max_rate": 130
+      },
+      {
+        "axis_id": "axis-reference-1",
+        "label": "UV-01 reference",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 28,
+        "neutral": 0,
+        "max_rate": 130
+      },
+      {
+        "axis_id": "axis-control-1",
+        "label": "UV-01 control",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 28,
+        "neutral": 0,
+        "max_rate": 130
+      },
+      {
+        "axis_id": "axis-sample-1",
+        "label": "UV-01 sample",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 28,
+        "neutral": 0,
+        "max_rate": 130
+      },
+      {
+        "axis_id": "axis-drain-1",
+        "label": "UV-01 drain",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 28,
+        "neutral": 0,
+        "max_rate": 130
+      },
+      {
+        "axis_id": "axis-water-2",
+        "label": "UV-02 water",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 28,
+        "neutral": 0,
+        "max_rate": 130
+      },
+      {
+        "axis_id": "axis-reference-2",
+        "label": "UV-02 reference",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 28,
+        "neutral": 0,
+        "max_rate": 130
+      },
+      {
+        "axis_id": "axis-control-2",
+        "label": "UV-02 control",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 28,
+        "neutral": 0,
+        "max_rate": 130
+      },
+      {
+        "axis_id": "axis-sample-2",
+        "label": "UV-02 sample",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 28,
+        "neutral": 0,
+        "max_rate": 130
+      },
+      {
+        "axis_id": "axis-drain-2",
+        "label": "UV-02 drain",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 28,
+        "neutral": 0,
+        "max_rate": 130
+      },
+      {
+        "axis_id": "axis-water-3",
+        "label": "UV-03 water",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 28,
+        "neutral": 0,
+        "max_rate": 130
+      },
+      {
+        "axis_id": "axis-reference-3",
+        "label": "UV-03 reference",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 28,
+        "neutral": 0,
+        "max_rate": 130
+      },
+      {
+        "axis_id": "axis-control-3",
+        "label": "UV-03 control",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 28,
+        "neutral": 0,
+        "max_rate": 130
+      },
+      {
+        "axis_id": "axis-sample-3",
+        "label": "UV-03 sample",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 28,
+        "neutral": 0,
+        "max_rate": 130
+      },
+      {
+        "axis_id": "axis-drain-3",
+        "label": "UV-03 drain",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 28,
+        "neutral": 0,
+        "max_rate": 130
+      }
+    ]
+  },
+  "format": "forma.mujoco-joints",
+  "instance_controls": {
+    "instances": {
+      "lab": {
+        "action": "run-lab",
+        "asset_id": "blue-dye-lab",
+        "asset_version": 1,
+        "source_digest": "c7b646617a805c0640d530763bee5e0562533cdeaf99340d821e5b5059cabe4b",
+        "body": "mount",
+        "axis": "axis-shuttle",
+        "primary_link": "shuttle",
+        "additional_axes": {
+          "axis-reach": "reach",
+          "axis-fork": "fork",
+          "axis-water-1": "water-1",
+          "axis-reference-1": "reference-1",
+          "axis-control-1": "control-1",
+          "axis-sample-1": "sample-1",
+          "axis-drain-1": "drain-1",
+          "axis-water-2": "water-2",
+          "axis-reference-2": "reference-2",
+          "axis-control-2": "control-2",
+          "axis-sample-2": "sample-2",
+          "axis-drain-2": "drain-2",
+          "axis-water-3": "water-3",
+          "axis-reference-3": "reference-3",
+          "axis-control-3": "control-3",
+          "axis-sample-3": "sample-3",
+          "axis-drain-3": "drain-3"
+        }
+      }
+    },
+    "run_id": "boot-lab-0-run",
+    "scene_id": "blue-dye",
+    "scene_revision": 4,
+    "world_id": "workshop"
+  },
+  "interactive_actions": [
+    "run-lab"
+  ],
+  "model": "model.xml",
+  "version": 1,
+  "live_assay": {
+    "owner": "lab",
+    "carrier": "AMR-01",
+    "shuttle_axis": "axis-shuttle",
+    "reach_axis": "axis-reach",
+    "fork_axis": "axis-fork",
+    "clearance_mm": 10,
+    "travel_mm": 20,
+    "alignment_mm": 1,
+    "minimum_n": 0.01,
+    "dwell_s": 0.045,
+    "mg_per_mm": 100,
+    "gap_mm": 2,
+    "method": {
+      "id": "BD-630 / 01",
+      "wavelength_nm": 630,
+      "path_cm": 1.0,
+      "response": 0.141,
+      "offset": 0.004,
+      "mass_tolerance_mg": 20,
+      "qc_tolerance_pct": 5.0,
+      "min_r2": 0.995,
+      "max_rsd_pct": 2.0,
+      "lots": [
+        {
+          "id": "W-01",
+          "name": "Water",
+          "mg": 10000,
+          "mg_l": 0.0
+        },
+        {
+          "id": "R-08",
+          "name": "Reference",
+          "mg": 6000,
+          "mg_l": 8.0
+        },
+        {
+          "id": "Q-03",
+          "name": "QC check",
+          "mg": 5000,
+          "mg_l": 3.0
+        },
+        {
+          "id": "S-17",
+          "name": "Unknown",
+          "mg": 10000,
+          "mg_l": 4.35
+        }
+      ],
+      "steps": [
+        {
+          "name": "Water blank",
+          "kind": "cal",
+          "target": 0.0,
+          "draws": [
+            [
+              0,
+              2000
+            ]
+          ]
+        },
+        {
+          "name": "Standard 1",
+          "kind": "cal",
+          "target": 2.0,
+          "draws": [
+            [
+              1,
+              500
+            ],
+            [
+              0,
+              1500
+            ]
+          ]
+        },
+        {
+          "name": "Standard 2",
+          "kind": "cal",
+          "target": 4.0,
+          "draws": [
+            [
+              1,
+              1000
+            ],
+            [
+              0,
+              1000
+            ]
+          ]
+        },
+        {
+          "name": "Standard 3",
+          "kind": "cal",
+          "target": 6.0,
+          "draws": [
+            [
+              1,
+              1500
+            ],
+            [
+              0,
+              500
+            ]
+          ]
+        },
+        {
+          "name": "Control check",
+          "kind": "qc",
+          "target": 3.0,
+          "draws": [
+            [
+              2,
+              2000
+            ]
+          ]
+        },
+        {
+          "name": "Sample 1 of 3",
+          "kind": "sample",
+          "target": null,
+          "draws": [
+            [
+              3,
+              2000
+            ]
+          ]
+        },
+        {
+          "name": "Sample 2 of 3",
+          "kind": "sample",
+          "target": null,
+          "draws": [
+            [
+              3,
+              2000
+            ]
+          ]
+        },
+        {
+          "name": "Sample 3 of 3",
+          "kind": "sample",
+          "target": null,
+          "draws": [
+            [
+              3,
+              2000
+            ]
+          ]
+        }
+      ]
+    },
+    "benches": [
+      {
+        "settings": {
+          "id": "UV-01",
+          "sample": "S-17",
+          "concentration": 4.35,
+          "seed": 630,
+          "control_mg": 5000,
+          "detector_bias": 0,
+          "retry": true
+        },
+        "intake": "intake-1",
+        "receiver": "bench-1",
+        "origin_mm": [
+          -160,
+          -110,
+          24
+        ],
+        "destination_mm": [
+          -160,
+          0,
+          24
+        ],
+        "index_mm": 0,
+        "pick_mm": 50,
+        "place_mm": 160,
+        "pumps": [
+          {
+            "axis": "axis-water-1",
+            "piston": "piston-water-1"
+          },
+          {
+            "axis": "axis-reference-1",
+            "piston": "piston-reference-1"
+          },
+          {
+            "axis": "axis-control-1",
+            "piston": "piston-control-1"
+          },
+          {
+            "axis": "axis-sample-1",
+            "piston": "piston-sample-1"
+          },
+          {
+            "axis": "axis-drain-1",
+            "piston": "piston-drain-1"
+          }
+        ]
+      },
+      {
+        "settings": {
+          "id": "UV-02",
+          "sample": "S-18",
+          "concentration": 2.68,
+          "seed": 4831,
+          "control_mg": 5000,
+          "detector_bias": 0,
+          "retry": true
+        },
+        "intake": "intake-2",
+        "receiver": "bench-2",
+        "origin_mm": [
+          0,
+          -110,
+          24
+        ],
+        "destination_mm": [
+          0,
+          0,
+          24
+        ],
+        "index_mm": 160,
+        "pick_mm": 50,
+        "place_mm": 160,
+        "pumps": [
+          {
+            "axis": "axis-water-2",
+            "piston": "piston-water-2"
+          },
+          {
+            "axis": "axis-reference-2",
+            "piston": "piston-reference-2"
+          },
+          {
+            "axis": "axis-control-2",
+            "piston": "piston-control-2"
+          },
+          {
+            "axis": "axis-sample-2",
+            "piston": "piston-sample-2"
+          },
+          {
+            "axis": "axis-drain-2",
+            "piston": "piston-drain-2"
+          }
+        ]
+      },
+      {
+        "settings": {
+          "id": "UV-03",
+          "sample": "S-19",
+          "concentration": 5.12,
+          "seed": 9032,
+          "control_mg": 5000,
+          "detector_bias": 0,
+          "retry": true
+        },
+        "intake": "intake-3",
+        "receiver": "bench-3",
+        "origin_mm": [
+          160,
+          -110,
+          24
+        ],
+        "destination_mm": [
+          160,
+          0,
+          24
+        ],
+        "index_mm": 320,
+        "pick_mm": 50,
+        "place_mm": 160,
+        "pumps": [
+          {
+            "axis": "axis-water-3",
+            "piston": "piston-water-3"
+          },
+          {
+            "axis": "axis-reference-3",
+            "piston": "piston-reference-3"
+          },
+          {
+            "axis": "axis-control-3",
+            "piston": "piston-control-3"
+          },
+          {
+            "axis": "axis-sample-3",
+            "piston": "piston-sample-3"
+          },
+          {
+            "axis": "axis-drain-3",
+            "piston": "piston-drain-3"
+          }
+        ]
+      }
+    ]
+  }
+}

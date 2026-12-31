@@ -1,0 +1,700 @@
+<mujoco model="Blue dye photometer bank">
+  <compiler angle="radian" />
+  <option integrator="implicitfast" iterations="50" timestep="0.004" />
+  <default>
+    <geom type="box" condim="1" solref=".008 1" solimp=".995 .998 .001" mass="0" rgba=".20 .28 .34 1" contype="0" conaffinity="0" />
+  </default>
+  <worldbody>
+    <body name="mount">
+      <!-- One carriage translates along X. The reach and fork are nested Y and Z slides. -->
+      <body name="shuttle" pos="-0.16 -0.18 0" gravcomp="1">
+        <inertial mass="0.22" pos="0 0 0" diaginertia="8.8e-05 8.8e-05 8.8e-05" />
+        <joint name="axis-shuttle" type="slide" axis="1.0 0 0" damping="0" range="-0.002 0.327" />
+        <body name="reach" pos="0 0.02 0" gravcomp="1">
+          <inertial mass="0.1" pos="0 0 0" diaginertia="4e-05 4e-05 4e-05" />
+          <joint name="axis-reach" type="slide" axis="0 1.0 0" damping="0" range="-0.002 0.167" />
+          <body name="fork" pos="0 0 0.014" gravcomp="1">
+            <inertial mass="0.065" pos="0 0 0" diaginertia="2.6e-05 2.6e-05 2.6e-05" />
+            <joint name="axis-fork" type="slide" axis="0 0 1.0" damping="0" range="-0.002 0.025" />
+            <geom pos="0 0 -0.002" size="0.005 0.0175 0.002" rgba="1 .72 .08 1" name="saddle" conaffinity="1" />
+            <geom pos="0 -0.0139 0.0032" size="0.005 0.0015 0.0032" rgba="1 .72 .08 1" name="pusher" conaffinity="1" />
+            <geom pos="0 0.0139 0.0032" size="0.005 0.0015 0.0032" rgba="1 .72 .08 1" name="brake" conaffinity="1" />
+            <geom pos="0 0 -0.017" size="0.00325 0.0045 0.013" rgba=".57 .67 .72 1" />
+          </body>
+          <geom pos="-0.0065 0 -0.005" size="0.003 0.0155 0.002" rgba="1 .72 .08 1" />
+          <geom pos="-0.0055 0 0.0027" size="0.0015 0.007 0.0057" rgba=".06 .12 .16 1" />
+          <geom pos="0 -0.01 -0.0045" size="0.0035 0.003 0.0015" rgba=".57 .67 .72 1" />
+          <geom pos="0.0065 0 -0.005" size="0.003 0.0155 0.002" rgba="1 .72 .08 1" />
+          <geom pos="0.0055 0 0.0027" size="0.0015 0.007 0.0057" rgba=".06 .12 .16 1" />
+          <geom pos="0 0.01 -0.0045" size="0.0035 0.003 0.0015" rgba=".57 .67 .72 1" />
+        </body>
+        <geom pos="0 -0.005 -0.0165" size="0.018 0.0095 0.0015" rgba=".06 .12 .16 1" />
+        <geom pos="0 0.194 -0.0165" size="0.018 0.0095 0.0015" rgba=".06 .12 .16 1" />
+        <geom pos="-0.007 0.095 -0.013" size="0.0035 0.11 0.002" rgba=".13 .20 .27 1" />
+        <geom pos="-0.007 0.095 -0.009" size="0.00175 0.11 0.002" rgba=".57 .67 .72 1" />
+        <geom pos="-0.0105 0.095 -0.0105" size="0.0005 0.109 0.001" rgba=".00 .64 .66 1" />
+        <geom pos="0.007 0.095 -0.013" size="0.0035 0.11 0.002" rgba=".13 .20 .27 1" />
+        <geom pos="0.007 0.095 -0.009" size="0.00175 0.11 0.002" rgba=".57 .67 .72 1" />
+        <geom pos="0.0105 0.095 -0.0105" size="0.0005 0.109 0.001" rgba=".00 .64 .66 1" />
+        <geom pos="0 -0.005 -0.003" size="0.022 0.009 0.008" rgba=".98 .66 .09 1" />
+        <geom pos="0 -0.005 0.006" size="0.021 0.0085 0.001" rgba=".025 .045 .065 1" />
+        <geom pos="0 -0.006 0.009" size="0.016 0.0055 0.002" rgba=".92 .975 1 1" />
+        <geom pos="-0.014 -0.01445 0" size="0.0045 0.00045 0.002" rgba=".62 .88 1 1" />
+        <geom pos="0.014 -0.01445 0" size="0.0045 0.00045 0.002" rgba=".62 .88 1 1" />
+        <geom pos="0 -0.005 0.0115" size="0.011 0.002 0.0005" rgba=".00 .64 .66 1" />
+      </body>
+      <!-- UV-01 takes custody of S-17 only after release. -->
+      <body name="intake-1" pos="-0.16 -0.11 0.024">
+        <geom pos="-0.01 0 -0.002" size="0.003 0.017 0.002" rgba=".57 .67 .72 1" name="rack-1-a" conaffinity="1" />
+        <geom pos="0.01 0 -0.002" size="0.003 0.017 0.002" rgba=".57 .67 .72 1" name="rack-1-b" conaffinity="1" />
+      </body>
+      <body name="bench-1" pos="-0.16 0 0.024">
+        <geom pos="-0.01 0 -0.002" size="0.003 0.017 0.002" rgba=".57 .67 .72 1" name="seat-1-a" conaffinity="1" />
+        <geom pos="0.01 0 -0.002" size="0.003 0.017 0.002" rgba=".57 .67 .72 1" name="seat-1-b" conaffinity="1" />
+      </body>
+      <body name="S-17" pos="-0.16 -0.11 0.024">
+        <inertial mass="0.028" pos="0 0 0" diaginertia="1.12e-05 1.12e-05 1.12e-05" />
+        <joint name="route-1" type="slide" axis="0 1.0 0" damping="1.4" />
+        <joint name="level-1" type="slide" axis="0 0 1.0" damping="0.46" />
+        <geom pos="0 0 0.003" size="0.013 0.012 0.003" rgba=".06 .12 .16 1" name="base-1" contype="1" />
+        <geom pos="0 0 0.019" size="0.011 0.013" rgba=".02 .57 .96 1" type="cylinder" />
+        <geom pos="0 0 0.034" size="0.008 0.002" rgba=".57 .67 .72 1" type="cylinder" />
+        <geom pos="0 0 0.039" size="0.009 0.003" rgba=".92 .975 1 1" type="cylinder" />
+        <geom pos="0 0 0.0075" size="0.0115 0.0015" rgba=".57 .67 .72 1" type="cylinder" />
+        <geom pos="0 0 0.023" size="0.01115 0.005" rgba=".925 .94 .94 1" type="cylinder" />
+        <geom pos="0 0 0.02" size="0.011225 0.001" rgba=".00 .64 .66 1" type="cylinder" />
+        <geom pos="0 0 0.0375" size="0.00915 0.001" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="0 0 0.0425" size="0.0065 0.0005" rgba=".00 .64 .66 1" type="cylinder" />
+      </body>
+      <body name="piston-water-1" pos="-0.218 0.079 0.093">
+        <inertial mass="0.00035" pos="0 0 0" diaginertia="1.4e-07 1.4e-07 1.4e-07" />
+        <joint name="stroke-water-1" type="slide" axis="0 0 -1.0" damping="0.042" stiffness="2.5" springref="-.0016" range="0 .03" solreflimit=".008 1" solimplimit=".9999 .9999 .001" />
+        <geom pos="0 0 -0.0015" size="0.007 0.007 0.0015" rgba=".62 .88 1 1" name="cap-water-1" contype="4" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 -0.016" size="0.004 0.013" rgba=".925 .94 .94 1" type="cylinder" />
+        <geom pos="0 0 -0.008" size="0.00425 0.0025" rgba=".62 .88 1 1" type="cylinder" />
+      </body>
+      <body name="water-1" pos="-0.218 0.079 0.095" gravcomp="1">
+        <inertial mass="0.72" pos="0 0 0" diaginertia="0.000288 0.000288 0.000288" />
+        <joint name="axis-water-1" type="slide" axis="0 0 -1.0" damping="0" range="-0.002 0.03" />
+        <geom pos="0 0 0.002" size="0.006 0.006 0.002" rgba=".57 .67 .72 1" name="foot-water-1" conaffinity="4" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 0.02" size="0.0035 0.016" rgba=".57 .67 .72 1" type="cylinder" />
+        <geom pos="0 0 0.007" size="0.0065 0.003" rgba=".225 .31 .39 1" type="cylinder" />
+      </body>
+      <body name="piston-reference-1" pos="-0.189 0.079 0.093">
+        <inertial mass="0.00035" pos="0 0 0" diaginertia="1.4e-07 1.4e-07 1.4e-07" />
+        <joint name="stroke-reference-1" type="slide" axis="0 0 -1.0" damping="0.042" stiffness="2.5" springref="-.0016" range="0 .03" solreflimit=".008 1" solimplimit=".9999 .9999 .001" />
+        <geom pos="0 0 -0.0015" size="0.007 0.007 0.0015" rgba=".07 .08 .44 1" name="cap-reference-1" contype="8" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 -0.016" size="0.004 0.013" rgba=".925 .94 .94 1" type="cylinder" />
+        <geom pos="0 0 -0.008" size="0.00425 0.0025" rgba=".07 .08 .44 1" type="cylinder" />
+      </body>
+      <body name="reference-1" pos="-0.189 0.079 0.095" gravcomp="1">
+        <inertial mass="0.72" pos="0 0 0" diaginertia="0.000288 0.000288 0.000288" />
+        <joint name="axis-reference-1" type="slide" axis="0 0 -1.0" damping="0" range="-0.002 0.03" />
+        <geom pos="0 0 0.002" size="0.006 0.006 0.002" rgba=".57 .67 .72 1" name="foot-reference-1" conaffinity="8" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 0.02" size="0.0035 0.016" rgba=".57 .67 .72 1" type="cylinder" />
+        <geom pos="0 0 0.007" size="0.0065 0.003" rgba=".225 .31 .39 1" type="cylinder" />
+      </body>
+      <body name="piston-control-1" pos="-0.16 0.079 0.093">
+        <inertial mass="0.00035" pos="0 0 0" diaginertia="1.4e-07 1.4e-07 1.4e-07" />
+        <joint name="stroke-control-1" type="slide" axis="0 0 -1.0" damping="0.042" stiffness="2.5" springref="-.0016" range="0 .03" solreflimit=".008 1" solimplimit=".9999 .9999 .001" />
+        <geom pos="0 0 -0.0015" size="0.007 0.007 0.0015" rgba=".41 .90 .77 1" name="cap-control-1" contype="16" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 -0.016" size="0.004 0.013" rgba=".925 .94 .94 1" type="cylinder" />
+        <geom pos="0 0 -0.008" size="0.00425 0.0025" rgba=".41 .90 .77 1" type="cylinder" />
+      </body>
+      <body name="control-1" pos="-0.16 0.079 0.095" gravcomp="1">
+        <inertial mass="0.72" pos="0 0 0" diaginertia="0.000288 0.000288 0.000288" />
+        <joint name="axis-control-1" type="slide" axis="0 0 -1.0" damping="0" range="-0.002 0.03" />
+        <geom pos="0 0 0.002" size="0.006 0.006 0.002" rgba=".57 .67 .72 1" name="foot-control-1" conaffinity="16" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 0.02" size="0.0035 0.016" rgba=".57 .67 .72 1" type="cylinder" />
+        <geom pos="0 0 0.007" size="0.0065 0.003" rgba=".225 .31 .39 1" type="cylinder" />
+      </body>
+      <body name="piston-sample-1" pos="-0.131 0.079 0.093">
+        <inertial mass="0.00035" pos="0 0 0" diaginertia="1.4e-07 1.4e-07 1.4e-07" />
+        <joint name="stroke-sample-1" type="slide" axis="0 0 -1.0" damping="0.042" stiffness="2.5" springref="-.0016" range="0 .03" solreflimit=".008 1" solimplimit=".9999 .9999 .001" />
+        <geom pos="0 0 -0.0015" size="0.007 0.007 0.0015" rgba=".02 .57 .96 1" name="cap-sample-1" contype="32" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 -0.016" size="0.004 0.013" rgba=".925 .94 .94 1" type="cylinder" />
+        <geom pos="0 0 -0.008" size="0.00425 0.0025" rgba=".02 .57 .96 1" type="cylinder" />
+      </body>
+      <body name="sample-1" pos="-0.131 0.079 0.095" gravcomp="1">
+        <inertial mass="0.72" pos="0 0 0" diaginertia="0.000288 0.000288 0.000288" />
+        <joint name="axis-sample-1" type="slide" axis="0 0 -1.0" damping="0" range="-0.002 0.03" />
+        <geom pos="0 0 0.002" size="0.006 0.006 0.002" rgba=".57 .67 .72 1" name="foot-sample-1" conaffinity="32" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 0.02" size="0.0035 0.016" rgba=".57 .67 .72 1" type="cylinder" />
+        <geom pos="0 0 0.007" size="0.0065 0.003" rgba=".225 .31 .39 1" type="cylinder" />
+      </body>
+      <body name="piston-drain-1" pos="-0.102 0.079 0.093">
+        <inertial mass="0.00035" pos="0 0 0" diaginertia="1.4e-07 1.4e-07 1.4e-07" />
+        <joint name="stroke-drain-1" type="slide" axis="0 0 -1.0" damping="0.042" stiffness="2.5" springref="-.0016" range="0 .03" solreflimit=".008 1" solimplimit=".9999 .9999 .001" />
+        <geom pos="0 0 -0.0015" size="0.007 0.007 0.0015" rgba=".985 .5 .16 1" name="cap-drain-1" contype="64" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 -0.016" size="0.004 0.013" rgba=".925 .94 .94 1" type="cylinder" />
+        <geom pos="0 0 -0.008" size="0.00425 0.0025" rgba=".985 .5 .16 1" type="cylinder" />
+      </body>
+      <body name="drain-1" pos="-0.102 0.079 0.095" gravcomp="1">
+        <inertial mass="0.72" pos="0 0 0" diaginertia="0.000288 0.000288 0.000288" />
+        <joint name="axis-drain-1" type="slide" axis="0 0 -1.0" damping="0" range="-0.002 0.03" />
+        <geom pos="0 0 0.002" size="0.006 0.006 0.002" rgba=".57 .67 .72 1" name="foot-drain-1" conaffinity="64" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 0.02" size="0.0035 0.016" rgba=".57 .67 .72 1" type="cylinder" />
+        <geom pos="0 0 0.007" size="0.0065 0.003" rgba=".225 .31 .39 1" type="cylinder" />
+      </body>
+      <!-- UV-02 takes custody of S-18 only after release. -->
+      <body name="intake-2" pos="0 -0.11 0.024">
+        <geom pos="-0.01 0 -0.002" size="0.003 0.017 0.002" rgba=".57 .67 .72 1" name="rack-2-a" conaffinity="1" />
+        <geom pos="0.01 0 -0.002" size="0.003 0.017 0.002" rgba=".57 .67 .72 1" name="rack-2-b" conaffinity="1" />
+      </body>
+      <body name="bench-2" pos="0 0 0.024">
+        <geom pos="-0.01 0 -0.002" size="0.003 0.017 0.002" rgba=".57 .67 .72 1" name="seat-2-a" conaffinity="1" />
+        <geom pos="0.01 0 -0.002" size="0.003 0.017 0.002" rgba=".57 .67 .72 1" name="seat-2-b" conaffinity="1" />
+      </body>
+      <body name="S-18" pos="0 -0.11 0.024">
+        <inertial mass="0.028" pos="0 0 0" diaginertia="1.12e-05 1.12e-05 1.12e-05" />
+        <joint name="route-2" type="slide" axis="0 1.0 0" damping="1.4" />
+        <joint name="level-2" type="slide" axis="0 0 1.0" damping="0.46" />
+        <geom pos="0 0 0.003" size="0.013 0.012 0.003" rgba=".06 .12 .16 1" name="base-2" contype="1" />
+        <geom pos="0 0 0.019" size="0.011 0.013" rgba=".02 .21 .79 1" type="cylinder" />
+        <geom pos="0 0 0.034" size="0.008 0.002" rgba=".57 .67 .72 1" type="cylinder" />
+        <geom pos="0 0 0.039" size="0.009 0.003" rgba=".92 .975 1 1" type="cylinder" />
+        <geom pos="0 0 0.0075" size="0.0115 0.0015" rgba=".57 .67 .72 1" type="cylinder" />
+        <geom pos="0 0 0.023" size="0.01115 0.005" rgba=".925 .94 .94 1" type="cylinder" />
+        <geom pos="0 0 0.02" size="0.011225 0.001" rgba=".03 .32 .61 1" type="cylinder" />
+        <geom pos="0 0 0.0375" size="0.00915 0.001" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="0 0 0.0425" size="0.0065 0.0005" rgba=".03 .32 .61 1" type="cylinder" />
+      </body>
+      <body name="piston-water-2" pos="-0.058 0.079 0.093">
+        <inertial mass="0.00035" pos="0 0 0" diaginertia="1.4e-07 1.4e-07 1.4e-07" />
+        <joint name="stroke-water-2" type="slide" axis="0 0 -1.0" damping="0.042" stiffness="2.5" springref="-.0016" range="0 .03" solreflimit=".008 1" solimplimit=".9999 .9999 .001" />
+        <geom pos="0 0 -0.0015" size="0.007 0.007 0.0015" rgba=".62 .88 1 1" name="cap-water-2" contype="128" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 -0.016" size="0.004 0.013" rgba=".925 .94 .94 1" type="cylinder" />
+        <geom pos="0 0 -0.008" size="0.00425 0.0025" rgba=".62 .88 1 1" type="cylinder" />
+      </body>
+      <body name="water-2" pos="-0.058 0.079 0.095" gravcomp="1">
+        <inertial mass="0.72" pos="0 0 0" diaginertia="0.000288 0.000288 0.000288" />
+        <joint name="axis-water-2" type="slide" axis="0 0 -1.0" damping="0" range="-0.002 0.03" />
+        <geom pos="0 0 0.002" size="0.006 0.006 0.002" rgba=".57 .67 .72 1" name="foot-water-2" conaffinity="128" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 0.02" size="0.0035 0.016" rgba=".57 .67 .72 1" type="cylinder" />
+        <geom pos="0 0 0.007" size="0.0065 0.003" rgba=".225 .31 .39 1" type="cylinder" />
+      </body>
+      <body name="piston-reference-2" pos="-0.029 0.079 0.093">
+        <inertial mass="0.00035" pos="0 0 0" diaginertia="1.4e-07 1.4e-07 1.4e-07" />
+        <joint name="stroke-reference-2" type="slide" axis="0 0 -1.0" damping="0.042" stiffness="2.5" springref="-.0016" range="0 .03" solreflimit=".008 1" solimplimit=".9999 .9999 .001" />
+        <geom pos="0 0 -0.0015" size="0.007 0.007 0.0015" rgba=".07 .08 .44 1" name="cap-reference-2" contype="256" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 -0.016" size="0.004 0.013" rgba=".925 .94 .94 1" type="cylinder" />
+        <geom pos="0 0 -0.008" size="0.00425 0.0025" rgba=".07 .08 .44 1" type="cylinder" />
+      </body>
+      <body name="reference-2" pos="-0.029 0.079 0.095" gravcomp="1">
+        <inertial mass="0.72" pos="0 0 0" diaginertia="0.000288 0.000288 0.000288" />
+        <joint name="axis-reference-2" type="slide" axis="0 0 -1.0" damping="0" range="-0.002 0.03" />
+        <geom pos="0 0 0.002" size="0.006 0.006 0.002" rgba=".57 .67 .72 1" name="foot-reference-2" conaffinity="256" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 0.02" size="0.0035 0.016" rgba=".57 .67 .72 1" type="cylinder" />
+        <geom pos="0 0 0.007" size="0.0065 0.003" rgba=".225 .31 .39 1" type="cylinder" />
+      </body>
+      <body name="piston-control-2" pos="0 0.079 0.093">
+        <inertial mass="0.00035" pos="0 0 0" diaginertia="1.4e-07 1.4e-07 1.4e-07" />
+        <joint name="stroke-control-2" type="slide" axis="0 0 -1.0" damping="0.042" stiffness="2.5" springref="-.0016" range="0 .03" solreflimit=".008 1" solimplimit=".9999 .9999 .001" />
+        <geom pos="0 0 -0.0015" size="0.007 0.007 0.0015" rgba=".41 .90 .77 1" name="cap-control-2" contype="512" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 -0.016" size="0.004 0.013" rgba=".925 .94 .94 1" type="cylinder" />
+        <geom pos="0 0 -0.008" size="0.00425 0.0025" rgba=".41 .90 .77 1" type="cylinder" />
+      </body>
+      <body name="control-2" pos="0 0.079 0.095" gravcomp="1">
+        <inertial mass="0.72" pos="0 0 0" diaginertia="0.000288 0.000288 0.000288" />
+        <joint name="axis-control-2" type="slide" axis="0 0 -1.0" damping="0" range="-0.002 0.03" />
+        <geom pos="0 0 0.002" size="0.006 0.006 0.002" rgba=".57 .67 .72 1" name="foot-control-2" conaffinity="512" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 0.02" size="0.0035 0.016" rgba=".57 .67 .72 1" type="cylinder" />
+        <geom pos="0 0 0.007" size="0.0065 0.003" rgba=".225 .31 .39 1" type="cylinder" />
+      </body>
+      <body name="piston-sample-2" pos="0.029 0.079 0.093">
+        <inertial mass="0.00035" pos="0 0 0" diaginertia="1.4e-07 1.4e-07 1.4e-07" />
+        <joint name="stroke-sample-2" type="slide" axis="0 0 -1.0" damping="0.042" stiffness="2.5" springref="-.0016" range="0 .03" solreflimit=".008 1" solimplimit=".9999 .9999 .001" />
+        <geom pos="0 0 -0.0015" size="0.007 0.007 0.0015" rgba=".02 .21 .79 1" name="cap-sample-2" contype="1024" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 -0.016" size="0.004 0.013" rgba=".925 .94 .94 1" type="cylinder" />
+        <geom pos="0 0 -0.008" size="0.00425 0.0025" rgba=".02 .21 .79 1" type="cylinder" />
+      </body>
+      <body name="sample-2" pos="0.029 0.079 0.095" gravcomp="1">
+        <inertial mass="0.72" pos="0 0 0" diaginertia="0.000288 0.000288 0.000288" />
+        <joint name="axis-sample-2" type="slide" axis="0 0 -1.0" damping="0" range="-0.002 0.03" />
+        <geom pos="0 0 0.002" size="0.006 0.006 0.002" rgba=".57 .67 .72 1" name="foot-sample-2" conaffinity="1024" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 0.02" size="0.0035 0.016" rgba=".57 .67 .72 1" type="cylinder" />
+        <geom pos="0 0 0.007" size="0.0065 0.003" rgba=".225 .31 .39 1" type="cylinder" />
+      </body>
+      <body name="piston-drain-2" pos="0.058 0.079 0.093">
+        <inertial mass="0.00035" pos="0 0 0" diaginertia="1.4e-07 1.4e-07 1.4e-07" />
+        <joint name="stroke-drain-2" type="slide" axis="0 0 -1.0" damping="0.042" stiffness="2.5" springref="-.0016" range="0 .03" solreflimit=".008 1" solimplimit=".9999 .9999 .001" />
+        <geom pos="0 0 -0.0015" size="0.007 0.007 0.0015" rgba=".985 .5 .16 1" name="cap-drain-2" contype="2048" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 -0.016" size="0.004 0.013" rgba=".925 .94 .94 1" type="cylinder" />
+        <geom pos="0 0 -0.008" size="0.00425 0.0025" rgba=".985 .5 .16 1" type="cylinder" />
+      </body>
+      <body name="drain-2" pos="0.058 0.079 0.095" gravcomp="1">
+        <inertial mass="0.72" pos="0 0 0" diaginertia="0.000288 0.000288 0.000288" />
+        <joint name="axis-drain-2" type="slide" axis="0 0 -1.0" damping="0" range="-0.002 0.03" />
+        <geom pos="0 0 0.002" size="0.006 0.006 0.002" rgba=".57 .67 .72 1" name="foot-drain-2" conaffinity="2048" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 0.02" size="0.0035 0.016" rgba=".57 .67 .72 1" type="cylinder" />
+        <geom pos="0 0 0.007" size="0.0065 0.003" rgba=".225 .31 .39 1" type="cylinder" />
+      </body>
+      <!-- UV-03 takes custody of S-19 only after release. -->
+      <body name="intake-3" pos="0.16 -0.11 0.024">
+        <geom pos="-0.01 0 -0.002" size="0.003 0.017 0.002" rgba=".57 .67 .72 1" name="rack-3-a" conaffinity="1" />
+        <geom pos="0.01 0 -0.002" size="0.003 0.017 0.002" rgba=".57 .67 .72 1" name="rack-3-b" conaffinity="1" />
+      </body>
+      <body name="bench-3" pos="0.16 0 0.024">
+        <geom pos="-0.01 0 -0.002" size="0.003 0.017 0.002" rgba=".57 .67 .72 1" name="seat-3-a" conaffinity="1" />
+        <geom pos="0.01 0 -0.002" size="0.003 0.017 0.002" rgba=".57 .67 .72 1" name="seat-3-b" conaffinity="1" />
+      </body>
+      <body name="S-19" pos="0.16 -0.11 0.024">
+        <inertial mass="0.028" pos="0 0 0" diaginertia="1.12e-05 1.12e-05 1.12e-05" />
+        <joint name="route-3" type="slide" axis="0 1.0 0" damping="1.4" />
+        <joint name="level-3" type="slide" axis="0 0 1.0" damping="0.46" />
+        <geom pos="0 0 0.003" size="0.013 0.012 0.003" rgba=".06 .12 .16 1" name="base-3" contype="1" />
+        <geom pos="0 0 0.019" size="0.011 0.013" rgba=".07 .08 .44 1" type="cylinder" />
+        <geom pos="0 0 0.034" size="0.008 0.002" rgba=".57 .67 .72 1" type="cylinder" />
+        <geom pos="0 0 0.039" size="0.009 0.003" rgba=".92 .975 1 1" type="cylinder" />
+        <geom pos="0 0 0.0075" size="0.0115 0.0015" rgba=".57 .67 .72 1" type="cylinder" />
+        <geom pos="0 0 0.023" size="0.01115 0.005" rgba=".925 .94 .94 1" type="cylinder" />
+        <geom pos="0 0 0.02" size="0.011225 0.001" rgba=".985 .5 .16 1" type="cylinder" />
+        <geom pos="0 0 0.0375" size="0.00915 0.001" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="0 0 0.0425" size="0.0065 0.0005" rgba=".985 .5 .16 1" type="cylinder" />
+      </body>
+      <body name="piston-water-3" pos="0.102 0.079 0.093">
+        <inertial mass="0.00035" pos="0 0 0" diaginertia="1.4e-07 1.4e-07 1.4e-07" />
+        <joint name="stroke-water-3" type="slide" axis="0 0 -1.0" damping="0.042" stiffness="2.5" springref="-.0016" range="0 .03" solreflimit=".008 1" solimplimit=".9999 .9999 .001" />
+        <geom pos="0 0 -0.0015" size="0.007 0.007 0.0015" rgba=".62 .88 1 1" name="cap-water-3" contype="4096" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 -0.016" size="0.004 0.013" rgba=".925 .94 .94 1" type="cylinder" />
+        <geom pos="0 0 -0.008" size="0.00425 0.0025" rgba=".62 .88 1 1" type="cylinder" />
+      </body>
+      <body name="water-3" pos="0.102 0.079 0.095" gravcomp="1">
+        <inertial mass="0.72" pos="0 0 0" diaginertia="0.000288 0.000288 0.000288" />
+        <joint name="axis-water-3" type="slide" axis="0 0 -1.0" damping="0" range="-0.002 0.03" />
+        <geom pos="0 0 0.002" size="0.006 0.006 0.002" rgba=".57 .67 .72 1" name="foot-water-3" conaffinity="4096" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 0.02" size="0.0035 0.016" rgba=".57 .67 .72 1" type="cylinder" />
+        <geom pos="0 0 0.007" size="0.0065 0.003" rgba=".225 .31 .39 1" type="cylinder" />
+      </body>
+      <body name="piston-reference-3" pos="0.131 0.079 0.093">
+        <inertial mass="0.00035" pos="0 0 0" diaginertia="1.4e-07 1.4e-07 1.4e-07" />
+        <joint name="stroke-reference-3" type="slide" axis="0 0 -1.0" damping="0.042" stiffness="2.5" springref="-.0016" range="0 .03" solreflimit=".008 1" solimplimit=".9999 .9999 .001" />
+        <geom pos="0 0 -0.0015" size="0.007 0.007 0.0015" rgba=".07 .08 .44 1" name="cap-reference-3" contype="8192" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 -0.016" size="0.004 0.013" rgba=".925 .94 .94 1" type="cylinder" />
+        <geom pos="0 0 -0.008" size="0.00425 0.0025" rgba=".07 .08 .44 1" type="cylinder" />
+      </body>
+      <body name="reference-3" pos="0.131 0.079 0.095" gravcomp="1">
+        <inertial mass="0.72" pos="0 0 0" diaginertia="0.000288 0.000288 0.000288" />
+        <joint name="axis-reference-3" type="slide" axis="0 0 -1.0" damping="0" range="-0.002 0.03" />
+        <geom pos="0 0 0.002" size="0.006 0.006 0.002" rgba=".57 .67 .72 1" name="foot-reference-3" conaffinity="8192" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 0.02" size="0.0035 0.016" rgba=".57 .67 .72 1" type="cylinder" />
+        <geom pos="0 0 0.007" size="0.0065 0.003" rgba=".225 .31 .39 1" type="cylinder" />
+      </body>
+      <body name="piston-control-3" pos="0.16 0.079 0.093">
+        <inertial mass="0.00035" pos="0 0 0" diaginertia="1.4e-07 1.4e-07 1.4e-07" />
+        <joint name="stroke-control-3" type="slide" axis="0 0 -1.0" damping="0.042" stiffness="2.5" springref="-.0016" range="0 .03" solreflimit=".008 1" solimplimit=".9999 .9999 .001" />
+        <geom pos="0 0 -0.0015" size="0.007 0.007 0.0015" rgba=".41 .90 .77 1" name="cap-control-3" contype="16384" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 -0.016" size="0.004 0.013" rgba=".925 .94 .94 1" type="cylinder" />
+        <geom pos="0 0 -0.008" size="0.00425 0.0025" rgba=".41 .90 .77 1" type="cylinder" />
+      </body>
+      <body name="control-3" pos="0.16 0.079 0.095" gravcomp="1">
+        <inertial mass="0.72" pos="0 0 0" diaginertia="0.000288 0.000288 0.000288" />
+        <joint name="axis-control-3" type="slide" axis="0 0 -1.0" damping="0" range="-0.002 0.03" />
+        <geom pos="0 0 0.002" size="0.006 0.006 0.002" rgba=".57 .67 .72 1" name="foot-control-3" conaffinity="16384" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 0.02" size="0.0035 0.016" rgba=".57 .67 .72 1" type="cylinder" />
+        <geom pos="0 0 0.007" size="0.0065 0.003" rgba=".225 .31 .39 1" type="cylinder" />
+      </body>
+      <body name="piston-sample-3" pos="0.189 0.079 0.093">
+        <inertial mass="0.00035" pos="0 0 0" diaginertia="1.4e-07 1.4e-07 1.4e-07" />
+        <joint name="stroke-sample-3" type="slide" axis="0 0 -1.0" damping="0.042" stiffness="2.5" springref="-.0016" range="0 .03" solreflimit=".008 1" solimplimit=".9999 .9999 .001" />
+        <geom pos="0 0 -0.0015" size="0.007 0.007 0.0015" rgba=".07 .08 .44 1" name="cap-sample-3" contype="32768" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 -0.016" size="0.004 0.013" rgba=".925 .94 .94 1" type="cylinder" />
+        <geom pos="0 0 -0.008" size="0.00425 0.0025" rgba=".07 .08 .44 1" type="cylinder" />
+      </body>
+      <body name="sample-3" pos="0.189 0.079 0.095" gravcomp="1">
+        <inertial mass="0.72" pos="0 0 0" diaginertia="0.000288 0.000288 0.000288" />
+        <joint name="axis-sample-3" type="slide" axis="0 0 -1.0" damping="0" range="-0.002 0.03" />
+        <geom pos="0 0 0.002" size="0.006 0.006 0.002" rgba=".57 .67 .72 1" name="foot-sample-3" conaffinity="32768" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 0.02" size="0.0035 0.016" rgba=".57 .67 .72 1" type="cylinder" />
+        <geom pos="0 0 0.007" size="0.0065 0.003" rgba=".225 .31 .39 1" type="cylinder" />
+      </body>
+      <body name="piston-drain-3" pos="0.218 0.079 0.093">
+        <inertial mass="0.00035" pos="0 0 0" diaginertia="1.4e-07 1.4e-07 1.4e-07" />
+        <joint name="stroke-drain-3" type="slide" axis="0 0 -1.0" damping="0.042" stiffness="2.5" springref="-.0016" range="0 .03" solreflimit=".008 1" solimplimit=".9999 .9999 .001" />
+        <geom pos="0 0 -0.0015" size="0.007 0.007 0.0015" rgba=".985 .5 .16 1" name="cap-drain-3" contype="65536" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 -0.016" size="0.004 0.013" rgba=".925 .94 .94 1" type="cylinder" />
+        <geom pos="0 0 -0.008" size="0.00425 0.0025" rgba=".985 .5 .16 1" type="cylinder" />
+      </body>
+      <body name="drain-3" pos="0.218 0.079 0.095" gravcomp="1">
+        <inertial mass="0.72" pos="0 0 0" diaginertia="0.000288 0.000288 0.000288" />
+        <joint name="axis-drain-3" type="slide" axis="0 0 -1.0" damping="0" range="-0.002 0.03" />
+        <geom pos="0 0 0.002" size="0.006 0.006 0.002" rgba=".57 .67 .72 1" name="foot-drain-3" conaffinity="65536" solimp=".9999 .9999 .001" />
+        <geom pos="0 0 0.02" size="0.0035 0.016" rgba=".57 .67 .72 1" type="cylinder" />
+        <geom pos="0 0 0.007" size="0.0065 0.003" rgba=".225 .31 .39 1" type="cylinder" />
+      </body>
+      <!-- Unmasked housings, guides and lines. Sleeves telescope over the measured piston rods. -->
+      <geom pos="0 -0.037 -0.039" size="0.247 0.168 0.009" rgba=".13 .20 .27 1" />
+      <geom pos="0 -0.037 -0.0495" size="0.242 0.163 0.0015" rgba=".025 .045 .065 1" />
+      <geom pos="0 -0.037 -0.02925" size="0.241 0.1625 0.00075" rgba=".225 .31 .39 1" />
+      <geom pos="0 -0.2058 -0.037" size="0.244 0.0008 0.0045" rgba=".795 .85 .89 1" />
+      <geom pos="-0.236 -0.037 -0.02325" size="0.004 0.1625 0.00525" rgba=".06 .12 .16 1" />
+      <geom pos="-0.238 -0.191 -0.052" size="0.007 0.003" rgba=".025 .045 .065 1" type="cylinder" />
+      <geom pos="-0.236 -0.191 -0.0175" size="0.0025 0.0005" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="-0.238 0.117 -0.052" size="0.007 0.003" rgba=".025 .045 .065 1" type="cylinder" />
+      <geom pos="-0.236 0.117 -0.0175" size="0.0025 0.0005" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="0.236 -0.037 -0.02325" size="0.004 0.1625 0.00525" rgba=".06 .12 .16 1" />
+      <geom pos="0.238 -0.191 -0.052" size="0.007 0.003" rgba=".025 .045 .065 1" type="cylinder" />
+      <geom pos="0.236 -0.191 -0.0175" size="0.0025 0.0005" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="0.238 0.117 -0.052" size="0.007 0.003" rgba=".025 .045 .065 1" type="cylinder" />
+      <geom pos="0.236 0.117 -0.0175" size="0.0025 0.0005" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="-0.225 -0.207 -0.037" size="0.003 0.0005 0.0015" rgba=".41 .90 .77 1" />
+      <geom pos="-0.216 -0.207 -0.037" size="0.003 0.0005 0.0015" rgba=".05 .78 .76 1" />
+      <geom pos="-0.207 -0.207 -0.037" size="0.003 0.0005 0.0015" rgba=".02 .57 .96 1" />
+      <geom pos="0 -0.185 -0.0255" size="0.229 0.009 0.003" rgba=".025 .045 .065 1" />
+      <geom pos="0 -0.185 -0.02025" size="0.229 0.005 0.00225" rgba=".57 .67 .72 1" />
+      <geom pos="-0.225 -0.185 -0.017" size="0.004 0.008 0.0055" rgba=".98 .66 .09 1" />
+      <geom pos="0.225 -0.185 -0.017" size="0.004 0.008 0.0055" rgba=".98 .66 .09 1" />
+      <geom pos="0 0.014 -0.0255" size="0.229 0.009 0.003" rgba=".025 .045 .065 1" />
+      <geom pos="0 0.014 -0.02025" size="0.229 0.005 0.00225" rgba=".57 .67 .72 1" />
+      <geom pos="-0.225 0.014 -0.017" size="0.004 0.008 0.0055" rgba=".98 .66 .09 1" />
+      <geom pos="0.225 0.014 -0.017" size="0.004 0.008 0.0055" rgba=".98 .66 .09 1" />
+      <geom pos="-0.177 -0.053 0.014" size="0.004 0.075 0.006" rgba=".795 .85 .89 1" />
+      <geom pos="-0.177 -0.055 0.0205" size="0.0035 0.0355 0.0005" rgba=".00 .64 .66 1" />
+      <geom pos="-0.177 0.024 0.013" size="0.004 0.002 0.007" rgba=".225 .31 .39 1" />
+      <geom pos="-0.177 -0.11 0.022" size="0.004 0.017 0.002" rgba=".06 .12 .16 1" />
+      <geom pos="-0.178 -0.11 0.0246" size="0.002 0.0135 0.0006" rgba=".00 .64 .66 1" />
+      <geom pos="-0.17 -0.11 0.019" size="0.003 0.017 0.001" rgba=".225 .31 .39 1" />
+      <geom pos="-0.177 0 0.022" size="0.004 0.017 0.002" rgba=".06 .12 .16 1" />
+      <geom pos="-0.178 0 0.0246" size="0.002 0.0135 0.0006" rgba=".00 .64 .66 1" />
+      <geom pos="-0.17 0 0.019" size="0.003 0.017 0.001" rgba=".225 .31 .39 1" />
+      <geom pos="-0.199 -0.055 -0.02795" size="0.0009 0.0635 0.00055" rgba=".57 .67 .72 1" />
+      <geom pos="-0.143 -0.053 0.014" size="0.004 0.075 0.006" rgba=".795 .85 .89 1" />
+      <geom pos="-0.143 -0.055 0.0205" size="0.0035 0.0355 0.0005" rgba=".00 .64 .66 1" />
+      <geom pos="-0.143 0.024 0.013" size="0.004 0.002 0.007" rgba=".225 .31 .39 1" />
+      <geom pos="-0.143 -0.11 0.022" size="0.004 0.017 0.002" rgba=".06 .12 .16 1" />
+      <geom pos="-0.142 -0.11 0.0246" size="0.002 0.0135 0.0006" rgba=".00 .64 .66 1" />
+      <geom pos="-0.15 -0.11 0.019" size="0.003 0.017 0.001" rgba=".225 .31 .39 1" />
+      <geom pos="-0.143 0 0.022" size="0.004 0.017 0.002" rgba=".06 .12 .16 1" />
+      <geom pos="-0.142 0 0.0246" size="0.002 0.0135 0.0006" rgba=".00 .64 .66 1" />
+      <geom pos="-0.15 0 0.019" size="0.003 0.017 0.001" rgba=".225 .31 .39 1" />
+      <geom pos="-0.121 -0.055 -0.02795" size="0.0009 0.0635 0.00055" rgba=".57 .67 .72 1" />
+      <geom pos="-0.16 0.075 -0.00825" size="0.0755 0.049 0.02025" rgba=".06 .12 .16 1" />
+      <geom pos="-0.16 0.075 0.014" size="0.0755 0.049 0.002" rgba=".795 .85 .89 1" />
+      <geom pos="-0.16 0.0255 -0.003" size="0.073 0.0005 0.012" rgba=".225 .31 .39 1" />
+      <geom pos="-0.16 0.025 0.008" size="0.073 0.0005 0.001" rgba=".00 .64 .66 1" />
+      <geom pos="-0.232 0.077 0.025" size="0.0025 0.0465 0.009" rgba=".13 .20 .27 1" />
+      <geom pos="-0.232 0.078 0.0345" size="0.0025 0.045 0.0005" rgba=".00 .64 .66 1" />
+      <geom pos="-0.088 0.077 0.025" size="0.0025 0.0465 0.009" rgba=".13 .20 .27 1" />
+      <geom pos="-0.088 0.078 0.0345" size="0.0025 0.045 0.0005" rgba=".00 .64 .66 1" />
+      <geom pos="-0.151 0.029 0.023" size="0.006 0.003 0.007" rgba=".06 .12 .16 1" />
+      <geom type="cylinder" size="0.00155" fromto="-0.151 0.017 0.027 -0.151 0.026 0.027" rgba=".02 .57 .96 1" />
+      <geom type="cylinder" size="0.00235" fromto="-0.151 0.011675 0.027 -0.151 0.017 0.027" rgba=".57 .67 .72 1" />
+      <geom pos="-0.219 0.042 0.018" size="0.01 0.002" rgba=".13 .20 .27 1" type="cylinder" />
+      <geom pos="-0.219 0.042 0.034" size="0.009 0.014" rgba=".62 .88 1 1" type="cylinder" />
+      <geom pos="-0.219 0.042 0.036" size="0.009175 0.0045" rgba=".925 .94 .94 1" type="cylinder" />
+      <geom pos="-0.219 0.042 0.0495" size="0.007 0.0015" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="-0.219 0.042 0.053" size="0.008 0.002" rgba=".62 .88 1 1" type="cylinder" />
+      <geom type="cylinder" size="0.00145" fromto="-0.219 0.042 0.055 -0.218 0.072 0.033" rgba=".57 .67 .72 1" />
+      <geom pos="-0.198 0.042 0.018" size="0.01 0.002" rgba=".13 .20 .27 1" type="cylinder" />
+      <geom pos="-0.198 0.042 0.034" size="0.009 0.014" rgba=".07 .08 .44 1" type="cylinder" />
+      <geom pos="-0.198 0.042 0.036" size="0.009175 0.0045" rgba=".925 .94 .94 1" type="cylinder" />
+      <geom pos="-0.198 0.042 0.0495" size="0.007 0.0015" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="-0.198 0.042 0.053" size="0.008 0.002" rgba=".07 .08 .44 1" type="cylinder" />
+      <geom type="cylinder" size="0.00145" fromto="-0.198 0.042 0.055 -0.189 0.072 0.033" rgba=".57 .67 .72 1" />
+      <geom pos="-0.177 0.042 0.018" size="0.01 0.002" rgba=".13 .20 .27 1" type="cylinder" />
+      <geom pos="-0.177 0.042 0.034" size="0.009 0.014" rgba=".41 .90 .77 1" type="cylinder" />
+      <geom pos="-0.177 0.042 0.036" size="0.009175 0.0045" rgba=".925 .94 .94 1" type="cylinder" />
+      <geom pos="-0.177 0.042 0.0495" size="0.007 0.0015" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="-0.177 0.042 0.053" size="0.008 0.002" rgba=".41 .90 .77 1" type="cylinder" />
+      <geom type="cylinder" size="0.00145" fromto="-0.177 0.042 0.055 -0.16 0.072 0.033" rgba=".57 .67 .72 1" />
+      <geom pos="-0.137 0.043 0.02" size="0.0205 0.0145 0.004" rgba=".13 .20 .27 1" />
+      <geom pos="-0.152 0.043 0.032" size="0.005 0.009 0.008" rgba=".225 .31 .39 1" />
+      <geom pos="-0.122 0.043 0.032" size="0.005 0.009 0.008" rgba=".225 .31 .39 1" />
+      <geom pos="-0.137 0.043 0.035" size="0.005 0.0075 0.011" rgba=".62 .88 1 1" />
+      <geom pos="-0.137 0.043 0.047" size="0.006 0.008 0.001" rgba=".06 .12 .16 1" />
+      <geom type="cylinder" size="0.00275" fromto="-0.142 0.043 0.034 -0.147 0.043 0.034" rgba=".98 .26 .14 1" />
+      <geom type="cylinder" size="0.00275" fromto="-0.132 0.043 0.034 -0.127 0.043 0.034" rgba=".98 .26 .14 1" />
+      <geom type="cylinder" size="0.0015" fromto="-0.137 0.043 0.048 -0.137 0.065 0.032" rgba=".57 .67 .72 1" />
+      <geom type="cylinder" size="0.0015" fromto="-0.151 0.032 0.027 -0.131 0.073 0.03" rgba=".02 .57 .96 1" />
+      <geom pos="-0.103 0.044 0.03" size="0.01 0.0135 0.014" rgba=".985 .5 .16 1" />
+      <geom pos="-0.103 0.044 0.045" size="0.0105 0.014 0.001" rgba=".06 .12 .16 1" />
+      <geom pos="-0.103 0.044 0.048" size="0.005 0.002" rgba="1 .72 .08 1" type="cylinder" />
+      <geom type="cylinder" size="0.0016" fromto="-0.103 0.044 0.05 -0.102 0.073 0.03" rgba=".85 .51 .13 1" />
+      <geom pos="-0.16 0.081 0.029" size="0.067 0.018 0.013" rgba=".13 .20 .27 1" />
+      <geom pos="-0.16 0.114 0.078" size="0.0665 0.0065 0.062" rgba=".925 .94 .94 1" />
+      <geom pos="-0.16 0.1072 0.091" size="0.0625 0.0003 0.037" rgba=".225 .31 .39 1" />
+      <geom pos="-0.16 0.078 0.133" size="0.069 0.0125 0.007" rgba=".925 .94 .94 1" />
+      <geom pos="-0.16 0.099 0.133" size="0.066 0.0085 0.007" rgba=".925 .94 .94 1" />
+      <geom pos="-0.16 0.0651 0.133" size="0.069 0.0004 0.007" rgba=".06 .12 .16 1" />
+      <geom pos="-0.16 0.0642 0.133" size="0.0475 0.0005 0.002" rgba=".00 .64 .66 1" />
+      <geom pos="-0.22 0.0642 0.133" size="0.00125 0.0005 0.0045" rgba=".92 .975 1 1" />
+      <geom pos="-0.16 0.079 0.1415" size="0.068 0.0105 0.0015" rgba=".00 .64 .66 1" />
+      <geom pos="-0.218 0.079 0.044" size="0.011 0.002" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="-0.218 0.079 0.053" size="0.008 0.007" rgba=".62 .88 1 1" type="cylinder" />
+      <geom pos="-0.218 0.079 0.062" size="0.009 0.002" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="-0.218 0.079 0.0655" size="0.007 0.0015" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="-0.218 0.079 0.114" size="0.0085 0.012" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="-0.218 0.079 0.121" size="0.009 0.0025" rgba=".62 .88 1 1" type="cylinder" />
+      <geom pos="-0.218 0.0625 0.037" size="0.0065 0.0005 0.002" rgba=".62 .88 1 1" />
+      <geom pos="-0.189 0.079 0.044" size="0.011 0.002" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="-0.189 0.079 0.053" size="0.008 0.007" rgba=".07 .08 .44 1" type="cylinder" />
+      <geom pos="-0.189 0.079 0.062" size="0.009 0.002" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="-0.189 0.079 0.0655" size="0.007 0.0015" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="-0.189 0.079 0.114" size="0.0085 0.012" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="-0.189 0.079 0.121" size="0.009 0.0025" rgba=".07 .08 .44 1" type="cylinder" />
+      <geom pos="-0.189 0.0625 0.037" size="0.0065 0.0005 0.002" rgba=".07 .08 .44 1" />
+      <geom pos="-0.16 0.079 0.044" size="0.011 0.002" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="-0.16 0.079 0.053" size="0.008 0.007" rgba=".41 .90 .77 1" type="cylinder" />
+      <geom pos="-0.16 0.079 0.062" size="0.009 0.002" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="-0.16 0.079 0.0655" size="0.007 0.0015" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="-0.16 0.079 0.114" size="0.0085 0.012" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="-0.16 0.079 0.121" size="0.009 0.0025" rgba=".41 .90 .77 1" type="cylinder" />
+      <geom pos="-0.16 0.0625 0.037" size="0.0065 0.0005 0.002" rgba=".41 .90 .77 1" />
+      <geom pos="-0.131 0.079 0.044" size="0.011 0.002" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="-0.131 0.079 0.053" size="0.008 0.007" rgba=".02 .57 .96 1" type="cylinder" />
+      <geom pos="-0.131 0.079 0.062" size="0.009 0.002" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="-0.131 0.079 0.0655" size="0.007 0.0015" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="-0.131 0.079 0.114" size="0.0085 0.012" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="-0.131 0.079 0.121" size="0.009 0.0025" rgba=".02 .57 .96 1" type="cylinder" />
+      <geom pos="-0.131 0.0625 0.037" size="0.0065 0.0005 0.002" rgba=".02 .57 .96 1" />
+      <geom pos="-0.102 0.079 0.044" size="0.011 0.002" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="-0.102 0.079 0.053" size="0.008 0.007" rgba=".985 .5 .16 1" type="cylinder" />
+      <geom pos="-0.102 0.079 0.062" size="0.009 0.002" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="-0.102 0.079 0.0655" size="0.007 0.0015" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="-0.102 0.079 0.114" size="0.0085 0.012" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="-0.102 0.079 0.121" size="0.009 0.0025" rgba=".985 .5 .16 1" type="cylinder" />
+      <geom pos="-0.102 0.0625 0.037" size="0.0065 0.0005 0.002" rgba=".985 .5 .16 1" />
+      <geom pos="-0.194 -0.134 -0.02795" size="0.002 0.0055 0.00055" rgba=".92 .975 1 1" />
+      <geom pos="-0.017 -0.053 0.014" size="0.004 0.075 0.006" rgba=".795 .85 .89 1" />
+      <geom pos="-0.017 -0.055 0.0205" size="0.0035 0.0355 0.0005" rgba=".03 .32 .61 1" />
+      <geom pos="-0.017 0.024 0.013" size="0.004 0.002 0.007" rgba=".225 .31 .39 1" />
+      <geom pos="-0.017 -0.11 0.022" size="0.004 0.017 0.002" rgba=".06 .12 .16 1" />
+      <geom pos="-0.018 -0.11 0.0246" size="0.002 0.0135 0.0006" rgba=".03 .32 .61 1" />
+      <geom pos="-0.01 -0.11 0.019" size="0.003 0.017 0.001" rgba=".225 .31 .39 1" />
+      <geom pos="-0.017 0 0.022" size="0.004 0.017 0.002" rgba=".06 .12 .16 1" />
+      <geom pos="-0.018 0 0.0246" size="0.002 0.0135 0.0006" rgba=".03 .32 .61 1" />
+      <geom pos="-0.01 0 0.019" size="0.003 0.017 0.001" rgba=".225 .31 .39 1" />
+      <geom pos="-0.039 -0.055 -0.02795" size="0.0009 0.0635 0.00055" rgba=".57 .67 .72 1" />
+      <geom pos="0.017 -0.053 0.014" size="0.004 0.075 0.006" rgba=".795 .85 .89 1" />
+      <geom pos="0.017 -0.055 0.0205" size="0.0035 0.0355 0.0005" rgba=".03 .32 .61 1" />
+      <geom pos="0.017 0.024 0.013" size="0.004 0.002 0.007" rgba=".225 .31 .39 1" />
+      <geom pos="0.017 -0.11 0.022" size="0.004 0.017 0.002" rgba=".06 .12 .16 1" />
+      <geom pos="0.018 -0.11 0.0246" size="0.002 0.0135 0.0006" rgba=".03 .32 .61 1" />
+      <geom pos="0.01 -0.11 0.019" size="0.003 0.017 0.001" rgba=".225 .31 .39 1" />
+      <geom pos="0.017 0 0.022" size="0.004 0.017 0.002" rgba=".06 .12 .16 1" />
+      <geom pos="0.018 0 0.0246" size="0.002 0.0135 0.0006" rgba=".03 .32 .61 1" />
+      <geom pos="0.01 0 0.019" size="0.003 0.017 0.001" rgba=".225 .31 .39 1" />
+      <geom pos="0.039 -0.055 -0.02795" size="0.0009 0.0635 0.00055" rgba=".57 .67 .72 1" />
+      <geom pos="0 0.075 -0.00825" size="0.0755 0.049 0.02025" rgba=".06 .12 .16 1" />
+      <geom pos="0 0.075 0.014" size="0.0755 0.049 0.002" rgba=".795 .85 .89 1" />
+      <geom pos="0 0.0255 -0.003" size="0.073 0.0005 0.012" rgba=".225 .31 .39 1" />
+      <geom pos="0 0.025 0.008" size="0.073 0.0005 0.001" rgba=".03 .32 .61 1" />
+      <geom pos="-0.072 0.077 0.025" size="0.0025 0.0465 0.009" rgba=".13 .20 .27 1" />
+      <geom pos="-0.072 0.078 0.0345" size="0.0025 0.045 0.0005" rgba=".03 .32 .61 1" />
+      <geom pos="0.072 0.077 0.025" size="0.0025 0.0465 0.009" rgba=".13 .20 .27 1" />
+      <geom pos="0.072 0.078 0.0345" size="0.0025 0.045 0.0005" rgba=".03 .32 .61 1" />
+      <geom pos="0.009 0.029 0.023" size="0.006 0.003 0.007" rgba=".06 .12 .16 1" />
+      <geom type="cylinder" size="0.00155" fromto="0.009 0.017 0.027 0.009 0.026 0.027" rgba=".02 .21 .79 1" />
+      <geom type="cylinder" size="0.00235" fromto="0.009 0.011675 0.027 0.009 0.017 0.027" rgba=".57 .67 .72 1" />
+      <geom pos="-0.059 0.042 0.018" size="0.01 0.002" rgba=".13 .20 .27 1" type="cylinder" />
+      <geom pos="-0.059 0.042 0.034" size="0.009 0.014" rgba=".62 .88 1 1" type="cylinder" />
+      <geom pos="-0.059 0.042 0.036" size="0.009175 0.0045" rgba=".925 .94 .94 1" type="cylinder" />
+      <geom pos="-0.059 0.042 0.0495" size="0.007 0.0015" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="-0.059 0.042 0.053" size="0.008 0.002" rgba=".62 .88 1 1" type="cylinder" />
+      <geom type="cylinder" size="0.00145" fromto="-0.059 0.042 0.055 -0.058 0.072 0.033" rgba=".57 .67 .72 1" />
+      <geom pos="-0.038 0.042 0.018" size="0.01 0.002" rgba=".13 .20 .27 1" type="cylinder" />
+      <geom pos="-0.038 0.042 0.034" size="0.009 0.014" rgba=".07 .08 .44 1" type="cylinder" />
+      <geom pos="-0.038 0.042 0.036" size="0.009175 0.0045" rgba=".925 .94 .94 1" type="cylinder" />
+      <geom pos="-0.038 0.042 0.0495" size="0.007 0.0015" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="-0.038 0.042 0.053" size="0.008 0.002" rgba=".07 .08 .44 1" type="cylinder" />
+      <geom type="cylinder" size="0.00145" fromto="-0.038 0.042 0.055 -0.029 0.072 0.033" rgba=".57 .67 .72 1" />
+      <geom pos="-0.017 0.042 0.018" size="0.01 0.002" rgba=".13 .20 .27 1" type="cylinder" />
+      <geom pos="-0.017 0.042 0.034" size="0.009 0.014" rgba=".41 .90 .77 1" type="cylinder" />
+      <geom pos="-0.017 0.042 0.036" size="0.009175 0.0045" rgba=".925 .94 .94 1" type="cylinder" />
+      <geom pos="-0.017 0.042 0.0495" size="0.007 0.0015" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="-0.017 0.042 0.053" size="0.008 0.002" rgba=".41 .90 .77 1" type="cylinder" />
+      <geom type="cylinder" size="0.00145" fromto="-0.017 0.042 0.055 0 0.072 0.033" rgba=".57 .67 .72 1" />
+      <geom pos="0.023 0.043 0.02" size="0.0205 0.0145 0.004" rgba=".13 .20 .27 1" />
+      <geom pos="0.008 0.043 0.032" size="0.005 0.009 0.008" rgba=".225 .31 .39 1" />
+      <geom pos="0.038 0.043 0.032" size="0.005 0.009 0.008" rgba=".225 .31 .39 1" />
+      <geom pos="0.023 0.043 0.035" size="0.005 0.0075 0.011" rgba=".62 .88 1 1" />
+      <geom pos="0.023 0.043 0.047" size="0.006 0.008 0.001" rgba=".06 .12 .16 1" />
+      <geom type="cylinder" size="0.00275" fromto="0.018 0.043 0.034 0.013 0.043 0.034" rgba=".98 .26 .14 1" />
+      <geom type="cylinder" size="0.00275" fromto="0.028 0.043 0.034 0.033 0.043 0.034" rgba=".98 .26 .14 1" />
+      <geom type="cylinder" size="0.0015" fromto="0.023 0.043 0.048 0.023 0.065 0.032" rgba=".57 .67 .72 1" />
+      <geom type="cylinder" size="0.0015" fromto="0.009 0.032 0.027 0.029 0.073 0.03" rgba=".02 .21 .79 1" />
+      <geom pos="0.057 0.044 0.03" size="0.01 0.0135 0.014" rgba=".985 .5 .16 1" />
+      <geom pos="0.057 0.044 0.045" size="0.0105 0.014 0.001" rgba=".06 .12 .16 1" />
+      <geom pos="0.057 0.044 0.048" size="0.005 0.002" rgba="1 .72 .08 1" type="cylinder" />
+      <geom type="cylinder" size="0.0016" fromto="0.057 0.044 0.05 0.058 0.073 0.03" rgba=".85 .51 .13 1" />
+      <geom pos="0 0.081 0.029" size="0.067 0.018 0.013" rgba=".13 .20 .27 1" />
+      <geom pos="0 0.114 0.078" size="0.0665 0.0065 0.062" rgba=".925 .94 .94 1" />
+      <geom pos="0 0.1072 0.091" size="0.0625 0.0003 0.037" rgba=".225 .31 .39 1" />
+      <geom pos="0 0.078 0.133" size="0.069 0.0125 0.007" rgba=".925 .94 .94 1" />
+      <geom pos="0 0.099 0.133" size="0.066 0.0085 0.007" rgba=".925 .94 .94 1" />
+      <geom pos="0 0.0651 0.133" size="0.069 0.0004 0.007" rgba=".06 .12 .16 1" />
+      <geom pos="0 0.0642 0.133" size="0.0475 0.0005 0.002" rgba=".03 .32 .61 1" />
+      <geom pos="-0.06 0.0642 0.133" size="0.00125 0.0005 0.0045" rgba=".92 .975 1 1" />
+      <geom pos="-0.056 0.0642 0.133" size="0.00125 0.0005 0.0045" rgba=".92 .975 1 1" />
+      <geom pos="0 0.079 0.1415" size="0.068 0.0105 0.0015" rgba=".03 .32 .61 1" />
+      <geom pos="-0.058 0.079 0.044" size="0.011 0.002" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="-0.058 0.079 0.053" size="0.008 0.007" rgba=".62 .88 1 1" type="cylinder" />
+      <geom pos="-0.058 0.079 0.062" size="0.009 0.002" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="-0.058 0.079 0.0655" size="0.007 0.0015" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="-0.058 0.079 0.114" size="0.0085 0.012" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="-0.058 0.079 0.121" size="0.009 0.0025" rgba=".62 .88 1 1" type="cylinder" />
+      <geom pos="-0.058 0.0625 0.037" size="0.0065 0.0005 0.002" rgba=".62 .88 1 1" />
+      <geom pos="-0.029 0.079 0.044" size="0.011 0.002" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="-0.029 0.079 0.053" size="0.008 0.007" rgba=".07 .08 .44 1" type="cylinder" />
+      <geom pos="-0.029 0.079 0.062" size="0.009 0.002" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="-0.029 0.079 0.0655" size="0.007 0.0015" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="-0.029 0.079 0.114" size="0.0085 0.012" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="-0.029 0.079 0.121" size="0.009 0.0025" rgba=".07 .08 .44 1" type="cylinder" />
+      <geom pos="-0.029 0.0625 0.037" size="0.0065 0.0005 0.002" rgba=".07 .08 .44 1" />
+      <geom pos="0 0.079 0.044" size="0.011 0.002" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="0 0.079 0.053" size="0.008 0.007" rgba=".41 .90 .77 1" type="cylinder" />
+      <geom pos="0 0.079 0.062" size="0.009 0.002" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="0 0.079 0.0655" size="0.007 0.0015" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="0 0.079 0.114" size="0.0085 0.012" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="0 0.079 0.121" size="0.009 0.0025" rgba=".41 .90 .77 1" type="cylinder" />
+      <geom pos="0 0.0625 0.037" size="0.0065 0.0005 0.002" rgba=".41 .90 .77 1" />
+      <geom pos="0.029 0.079 0.044" size="0.011 0.002" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="0.029 0.079 0.053" size="0.008 0.007" rgba=".02 .21 .79 1" type="cylinder" />
+      <geom pos="0.029 0.079 0.062" size="0.009 0.002" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="0.029 0.079 0.0655" size="0.007 0.0015" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="0.029 0.079 0.114" size="0.0085 0.012" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="0.029 0.079 0.121" size="0.009 0.0025" rgba=".02 .21 .79 1" type="cylinder" />
+      <geom pos="0.029 0.0625 0.037" size="0.0065 0.0005 0.002" rgba=".02 .21 .79 1" />
+      <geom pos="0.058 0.079 0.044" size="0.011 0.002" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="0.058 0.079 0.053" size="0.008 0.007" rgba=".985 .5 .16 1" type="cylinder" />
+      <geom pos="0.058 0.079 0.062" size="0.009 0.002" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="0.058 0.079 0.0655" size="0.007 0.0015" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="0.058 0.079 0.114" size="0.0085 0.012" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="0.058 0.079 0.121" size="0.009 0.0025" rgba=".985 .5 .16 1" type="cylinder" />
+      <geom pos="0.058 0.0625 0.037" size="0.0065 0.0005 0.002" rgba=".985 .5 .16 1" />
+      <geom pos="-0.034 -0.134 -0.02795" size="0.002 0.0055 0.00055" rgba=".92 .975 1 1" />
+      <geom pos="-0.028 -0.134 -0.02795" size="0.002 0.0055 0.00055" rgba=".92 .975 1 1" />
+      <geom pos="0.143 -0.053 0.014" size="0.004 0.075 0.006" rgba=".795 .85 .89 1" />
+      <geom pos="0.143 -0.055 0.0205" size="0.0035 0.0355 0.0005" rgba=".985 .5 .16 1" />
+      <geom pos="0.143 0.024 0.013" size="0.004 0.002 0.007" rgba=".225 .31 .39 1" />
+      <geom pos="0.143 -0.11 0.022" size="0.004 0.017 0.002" rgba=".06 .12 .16 1" />
+      <geom pos="0.142 -0.11 0.0246" size="0.002 0.0135 0.0006" rgba=".985 .5 .16 1" />
+      <geom pos="0.15 -0.11 0.019" size="0.003 0.017 0.001" rgba=".225 .31 .39 1" />
+      <geom pos="0.143 0 0.022" size="0.004 0.017 0.002" rgba=".06 .12 .16 1" />
+      <geom pos="0.142 0 0.0246" size="0.002 0.0135 0.0006" rgba=".985 .5 .16 1" />
+      <geom pos="0.15 0 0.019" size="0.003 0.017 0.001" rgba=".225 .31 .39 1" />
+      <geom pos="0.121 -0.055 -0.02795" size="0.0009 0.0635 0.00055" rgba=".57 .67 .72 1" />
+      <geom pos="0.177 -0.053 0.014" size="0.004 0.075 0.006" rgba=".795 .85 .89 1" />
+      <geom pos="0.177 -0.055 0.0205" size="0.0035 0.0355 0.0005" rgba=".985 .5 .16 1" />
+      <geom pos="0.177 0.024 0.013" size="0.004 0.002 0.007" rgba=".225 .31 .39 1" />
+      <geom pos="0.177 -0.11 0.022" size="0.004 0.017 0.002" rgba=".06 .12 .16 1" />
+      <geom pos="0.178 -0.11 0.0246" size="0.002 0.0135 0.0006" rgba=".985 .5 .16 1" />
+      <geom pos="0.17 -0.11 0.019" size="0.003 0.017 0.001" rgba=".225 .31 .39 1" />
+      <geom pos="0.177 0 0.022" size="0.004 0.017 0.002" rgba=".06 .12 .16 1" />
+      <geom pos="0.178 0 0.0246" size="0.002 0.0135 0.0006" rgba=".985 .5 .16 1" />
+      <geom pos="0.17 0 0.019" size="0.003 0.017 0.001" rgba=".225 .31 .39 1" />
+      <geom pos="0.199 -0.055 -0.02795" size="0.0009 0.0635 0.00055" rgba=".57 .67 .72 1" />
+      <geom pos="0.16 0.075 -0.00825" size="0.0755 0.049 0.02025" rgba=".06 .12 .16 1" />
+      <geom pos="0.16 0.075 0.014" size="0.0755 0.049 0.002" rgba=".795 .85 .89 1" />
+      <geom pos="0.16 0.0255 -0.003" size="0.073 0.0005 0.012" rgba=".225 .31 .39 1" />
+      <geom pos="0.16 0.025 0.008" size="0.073 0.0005 0.001" rgba=".985 .5 .16 1" />
+      <geom pos="0.088 0.077 0.025" size="0.0025 0.0465 0.009" rgba=".13 .20 .27 1" />
+      <geom pos="0.088 0.078 0.0345" size="0.0025 0.045 0.0005" rgba=".985 .5 .16 1" />
+      <geom pos="0.232 0.077 0.025" size="0.0025 0.0465 0.009" rgba=".13 .20 .27 1" />
+      <geom pos="0.232 0.078 0.0345" size="0.0025 0.045 0.0005" rgba=".985 .5 .16 1" />
+      <geom pos="0.169 0.029 0.023" size="0.006 0.003 0.007" rgba=".06 .12 .16 1" />
+      <geom type="cylinder" size="0.00155" fromto="0.169 0.017 0.027 0.169 0.026 0.027" rgba=".07 .08 .44 1" />
+      <geom type="cylinder" size="0.00235" fromto="0.169 0.011675 0.027 0.169 0.017 0.027" rgba=".57 .67 .72 1" />
+      <geom pos="0.101 0.042 0.018" size="0.01 0.002" rgba=".13 .20 .27 1" type="cylinder" />
+      <geom pos="0.101 0.042 0.034" size="0.009 0.014" rgba=".62 .88 1 1" type="cylinder" />
+      <geom pos="0.101 0.042 0.036" size="0.009175 0.0045" rgba=".925 .94 .94 1" type="cylinder" />
+      <geom pos="0.101 0.042 0.0495" size="0.007 0.0015" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="0.101 0.042 0.053" size="0.008 0.002" rgba=".62 .88 1 1" type="cylinder" />
+      <geom type="cylinder" size="0.00145" fromto="0.101 0.042 0.055 0.102 0.072 0.033" rgba=".57 .67 .72 1" />
+      <geom pos="0.122 0.042 0.018" size="0.01 0.002" rgba=".13 .20 .27 1" type="cylinder" />
+      <geom pos="0.122 0.042 0.034" size="0.009 0.014" rgba=".07 .08 .44 1" type="cylinder" />
+      <geom pos="0.122 0.042 0.036" size="0.009175 0.0045" rgba=".925 .94 .94 1" type="cylinder" />
+      <geom pos="0.122 0.042 0.0495" size="0.007 0.0015" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="0.122 0.042 0.053" size="0.008 0.002" rgba=".07 .08 .44 1" type="cylinder" />
+      <geom type="cylinder" size="0.00145" fromto="0.122 0.042 0.055 0.131 0.072 0.033" rgba=".57 .67 .72 1" />
+      <geom pos="0.143 0.042 0.018" size="0.01 0.002" rgba=".13 .20 .27 1" type="cylinder" />
+      <geom pos="0.143 0.042 0.034" size="0.009 0.014" rgba=".41 .90 .77 1" type="cylinder" />
+      <geom pos="0.143 0.042 0.036" size="0.009175 0.0045" rgba=".925 .94 .94 1" type="cylinder" />
+      <geom pos="0.143 0.042 0.0495" size="0.007 0.0015" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="0.143 0.042 0.053" size="0.008 0.002" rgba=".41 .90 .77 1" type="cylinder" />
+      <geom type="cylinder" size="0.00145" fromto="0.143 0.042 0.055 0.16 0.072 0.033" rgba=".57 .67 .72 1" />
+      <geom pos="0.183 0.043 0.02" size="0.0205 0.0145 0.004" rgba=".13 .20 .27 1" />
+      <geom pos="0.168 0.043 0.032" size="0.005 0.009 0.008" rgba=".225 .31 .39 1" />
+      <geom pos="0.198 0.043 0.032" size="0.005 0.009 0.008" rgba=".225 .31 .39 1" />
+      <geom pos="0.183 0.043 0.035" size="0.005 0.0075 0.011" rgba=".62 .88 1 1" />
+      <geom pos="0.183 0.043 0.047" size="0.006 0.008 0.001" rgba=".06 .12 .16 1" />
+      <geom type="cylinder" size="0.00275" fromto="0.178 0.043 0.034 0.173 0.043 0.034" rgba=".98 .26 .14 1" />
+      <geom type="cylinder" size="0.00275" fromto="0.188 0.043 0.034 0.193 0.043 0.034" rgba=".98 .26 .14 1" />
+      <geom type="cylinder" size="0.0015" fromto="0.183 0.043 0.048 0.183 0.065 0.032" rgba=".57 .67 .72 1" />
+      <geom type="cylinder" size="0.0015" fromto="0.169 0.032 0.027 0.189 0.073 0.03" rgba=".07 .08 .44 1" />
+      <geom pos="0.217 0.044 0.03" size="0.01 0.0135 0.014" rgba=".985 .5 .16 1" />
+      <geom pos="0.217 0.044 0.045" size="0.0105 0.014 0.001" rgba=".06 .12 .16 1" />
+      <geom pos="0.217 0.044 0.048" size="0.005 0.002" rgba="1 .72 .08 1" type="cylinder" />
+      <geom type="cylinder" size="0.0016" fromto="0.217 0.044 0.05 0.218 0.073 0.03" rgba=".85 .51 .13 1" />
+      <geom pos="0.16 0.081 0.029" size="0.067 0.018 0.013" rgba=".13 .20 .27 1" />
+      <geom pos="0.16 0.114 0.078" size="0.0665 0.0065 0.062" rgba=".925 .94 .94 1" />
+      <geom pos="0.16 0.1072 0.091" size="0.0625 0.0003 0.037" rgba=".225 .31 .39 1" />
+      <geom pos="0.16 0.078 0.133" size="0.069 0.0125 0.007" rgba=".925 .94 .94 1" />
+      <geom pos="0.16 0.099 0.133" size="0.066 0.0085 0.007" rgba=".925 .94 .94 1" />
+      <geom pos="0.16 0.0651 0.133" size="0.069 0.0004 0.007" rgba=".06 .12 .16 1" />
+      <geom pos="0.16 0.0642 0.133" size="0.0475 0.0005 0.002" rgba=".985 .5 .16 1" />
+      <geom pos="0.1 0.0642 0.133" size="0.00125 0.0005 0.0045" rgba=".92 .975 1 1" />
+      <geom pos="0.104 0.0642 0.133" size="0.00125 0.0005 0.0045" rgba=".92 .975 1 1" />
+      <geom pos="0.108 0.0642 0.133" size="0.00125 0.0005 0.0045" rgba=".92 .975 1 1" />
+      <geom pos="0.16 0.079 0.1415" size="0.068 0.0105 0.0015" rgba=".985 .5 .16 1" />
+      <geom pos="0.102 0.079 0.044" size="0.011 0.002" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="0.102 0.079 0.053" size="0.008 0.007" rgba=".62 .88 1 1" type="cylinder" />
+      <geom pos="0.102 0.079 0.062" size="0.009 0.002" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="0.102 0.079 0.0655" size="0.007 0.0015" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="0.102 0.079 0.114" size="0.0085 0.012" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="0.102 0.079 0.121" size="0.009 0.0025" rgba=".62 .88 1 1" type="cylinder" />
+      <geom pos="0.102 0.0625 0.037" size="0.0065 0.0005 0.002" rgba=".62 .88 1 1" />
+      <geom pos="0.131 0.079 0.044" size="0.011 0.002" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="0.131 0.079 0.053" size="0.008 0.007" rgba=".07 .08 .44 1" type="cylinder" />
+      <geom pos="0.131 0.079 0.062" size="0.009 0.002" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="0.131 0.079 0.0655" size="0.007 0.0015" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="0.131 0.079 0.114" size="0.0085 0.012" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="0.131 0.079 0.121" size="0.009 0.0025" rgba=".07 .08 .44 1" type="cylinder" />
+      <geom pos="0.131 0.0625 0.037" size="0.0065 0.0005 0.002" rgba=".07 .08 .44 1" />
+      <geom pos="0.16 0.079 0.044" size="0.011 0.002" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="0.16 0.079 0.053" size="0.008 0.007" rgba=".41 .90 .77 1" type="cylinder" />
+      <geom pos="0.16 0.079 0.062" size="0.009 0.002" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="0.16 0.079 0.0655" size="0.007 0.0015" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="0.16 0.079 0.114" size="0.0085 0.012" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="0.16 0.079 0.121" size="0.009 0.0025" rgba=".41 .90 .77 1" type="cylinder" />
+      <geom pos="0.16 0.0625 0.037" size="0.0065 0.0005 0.002" rgba=".41 .90 .77 1" />
+      <geom pos="0.189 0.079 0.044" size="0.011 0.002" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="0.189 0.079 0.053" size="0.008 0.007" rgba=".07 .08 .44 1" type="cylinder" />
+      <geom pos="0.189 0.079 0.062" size="0.009 0.002" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="0.189 0.079 0.0655" size="0.007 0.0015" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="0.189 0.079 0.114" size="0.0085 0.012" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="0.189 0.079 0.121" size="0.009 0.0025" rgba=".07 .08 .44 1" type="cylinder" />
+      <geom pos="0.189 0.0625 0.037" size="0.0065 0.0005 0.002" rgba=".07 .08 .44 1" />
+      <geom pos="0.218 0.079 0.044" size="0.011 0.002" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="0.218 0.079 0.053" size="0.008 0.007" rgba=".985 .5 .16 1" type="cylinder" />
+      <geom pos="0.218 0.079 0.062" size="0.009 0.002" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="0.218 0.079 0.0655" size="0.007 0.0015" rgba=".57 .67 .72 1" type="cylinder" />
+      <geom pos="0.218 0.079 0.114" size="0.0085 0.012" rgba=".06 .12 .16 1" type="cylinder" />
+      <geom pos="0.218 0.079 0.121" size="0.009 0.0025" rgba=".985 .5 .16 1" type="cylinder" />
+      <geom pos="0.218 0.0625 0.037" size="0.0065 0.0005 0.002" rgba=".985 .5 .16 1" />
+      <geom pos="0.126 -0.134 -0.02795" size="0.002 0.0055 0.00055" rgba=".92 .975 1 1" />
+      <geom pos="0.132 -0.134 -0.02795" size="0.002 0.0055 0.00055" rgba=".92 .975 1 1" />
+      <geom pos="0.138 -0.134 -0.02795" size="0.002 0.0055 0.00055" rgba=".92 .975 1 1" />
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="servo-shuttle" joint="axis-shuttle" kp="25000" kv="195" ctrlrange="0 0.325" forcerange="-55.0 55.0" />
+    <position name="servo-reach" joint="axis-reach" kp="19000" kv="128" ctrlrange="0 0.165" forcerange="-33.0 33.0" />
+    <position name="servo-fork" joint="axis-fork" kp="14000" kv="87" ctrlrange="0 0.023" forcerange="-13.0 13.0" />
+    <position name="servo-water-1" joint="axis-water-1" kp="17500" kv="257" ctrlrange="0 0.028" forcerange="-42.0 42.0" />
+    <position name="servo-reference-1" joint="axis-reference-1" kp="17500" kv="257" ctrlrange="0 0.028" forcerange="-42.0 42.0" />
+    <position name="servo-control-1" joint="axis-control-1" kp="17500" kv="257" ctrlrange="0 0.028" forcerange="-42.0 42.0" />
+    <position name="servo-sample-1" joint="axis-sample-1" kp="17500" kv="257" ctrlrange="0 0.028" forcerange="-42.0 42.0" />
+    <position name="servo-drain-1" joint="axis-drain-1" kp="17500" kv="257" ctrlrange="0 0.028" forcerange="-42.0 42.0" />
+    <position name="servo-water-2" joint="axis-water-2" kp="17500" kv="257" ctrlrange="0 0.028" forcerange="-42.0 42.0" />
+    <position name="servo-reference-2" joint="axis-reference-2" kp="17500" kv="257" ctrlrange="0 0.028" forcerange="-42.0 42.0" />
+    <position name="servo-control-2" joint="axis-control-2" kp="17500" kv="257" ctrlrange="0 0.028" forcerange="-42.0 42.0" />
+    <position name="servo-sample-2" joint="axis-sample-2" kp="17500" kv="257" ctrlrange="0 0.028" forcerange="-42.0 42.0" />
+    <position name="servo-drain-2" joint="axis-drain-2" kp="17500" kv="257" ctrlrange="0 0.028" forcerange="-42.0 42.0" />
+    <position name="servo-water-3" joint="axis-water-3" kp="17500" kv="257" ctrlrange="0 0.028" forcerange="-42.0 42.0" />
+    <position name="servo-reference-3" joint="axis-reference-3" kp="17500" kv="257" ctrlrange="0 0.028" forcerange="-42.0 42.0" />
+    <position name="servo-control-3" joint="axis-control-3" kp="17500" kv="257" ctrlrange="0 0.028" forcerange="-42.0 42.0" />
+    <position name="servo-sample-3" joint="axis-sample-3" kp="17500" kv="257" ctrlrange="0 0.028" forcerange="-42.0 42.0" />
+    <position name="servo-drain-3" joint="axis-drain-3" kp="17500" kv="257" ctrlrange="0 0.028" forcerange="-42.0 42.0" />
+  </actuator>
+</mujoco>

@@ -196,7 +196,7 @@ impl Engine {
                 || config.get("transfer_contacts").is_some()
                 || config.get("live_process").is_some(),
             config.get("live_program").is_some(),
-            config.get("live_assembly").is_some(),
+            config.get("live_assembly").is_some() || config.get("live_assay").is_some(),
         );
         engine.bindings = physics::bind(config, &metadata)?;
         if let Some(process) = config.get("live_process") {
@@ -248,7 +248,7 @@ impl Engine {
     }
     /// Normalize 4.1 boolean flags to the numeric arrays used by the WASM adapter.
     /// Copy immutable model descriptors across the common validation boundary.
-    fn binding_metadata(&self, dock_geometry: bool, gantry: bool, assembly: bool) -> Value {
+    fn binding_metadata(&self, dock_geometry: bool, gantry: bool, guided: bool) -> Value {
         unsafe {
             let m = &*self.model;
             let nj = m.njnt as usize;
@@ -273,7 +273,7 @@ impl Engine {
                 ))
                 .collect::<std::collections::BTreeMap<_, _>>());
             // Ownership, axes and dimensions come from the compiled model.
-            if dock_geometry || gantry || assembly {
+            if dock_geometry || gantry || guided {
                 let ng = m.ngeom as usize;
                 let nb = m.nbody as usize;
                 value["neq"] = json!(m.neq);
@@ -296,7 +296,7 @@ impl Engine {
                 field!(geom_pos, ng * 3);
                 field!(geom_quat, ng * 4);
             }
-            if assembly {
+            if guided {
                 value["npair"] = json!(m.npair);
                 value["nexclude"] = json!(m.nexclude);
                 value["nmocap"] = json!(m.nmocap);

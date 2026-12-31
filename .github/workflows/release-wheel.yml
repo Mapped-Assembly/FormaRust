@@ -32,6 +32,8 @@ on:
       - 'crates/forma-core/src/execution/batch.rs'
       - 'crates/forma-core/src/execution/assembly.rs'
       - 'crates/forma-core/src/execution/assembly/**'
+      - 'crates/forma-core/src/execution/assay.rs'
+      - 'crates/forma-core/src/execution/assay/**'
       - 'crates/forma-core/src/execution/sequence.rs'
       - 'crates/forma-core/src/execution/process.rs'
       - 'crates/forma-core/src/execution/process/**'

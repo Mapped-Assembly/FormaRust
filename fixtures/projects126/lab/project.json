@@ -1,0 +1,31 @@
+{
+  "schema_id": "forma.workcell-project/1",
+  "configuration_sha256": "44e99b7487951f447b4c1fd0aabb0c8c71475b4a8e5f343a64727a52a45a69e6",
+  "instance": "lab",
+  "position": {
+    "axis-shuttle": 0,
+    "axis-reach": 0,
+    "axis-fork": 0,
+    "axis-water-1": 0,
+    "axis-reference-1": 0,
+    "axis-control-1": 0,
+    "axis-sample-1": 0,
+    "axis-drain-1": 0,
+    "axis-water-2": 0,
+    "axis-reference-2": 0,
+    "axis-control-2": 0,
+    "axis-sample-2": 0,
+    "axis-drain-2": 0,
+    "axis-water-3": 0,
+    "axis-reference-3": 0,
+    "axis-control-3": 0,
+    "axis-sample-3": 0,
+    "axis-drain-3": 0
+  },
+  "unit": "mm",
+  "requires": [
+    "physics.interactive",
+    "inventory"
+  ],
+  "acceptance": "measured_assay"
+}

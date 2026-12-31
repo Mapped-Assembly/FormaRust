@@ -1,0 +1,130 @@
+{
+  "frame": {
+    "model_frame": "model",
+    "rotation": [
+      [
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        -1,
+        0
+      ]
+    ],
+    "scene_frame": "scene",
+    "translation_m": [
+      0,
+      0,
+      0
+    ]
+  },
+  "identity": {
+    "configuration_sha256": "44e99b7487951f447b4c1fd0aabb0c8c71475b4a8e5f343a64727a52a45a69e6",
+    "epoch": "boot-lab-0",
+    "runtime_revision": 0,
+    "scene_revision": 4
+  },
+  "scene": {
+    "assets": [
+      {
+        "dimensions_xyz_m": [
+          0.504,
+          0.34,
+          0.198
+        ],
+        "filesystem_version": 1,
+        "id": "blue-dye-lab",
+        "manifest_path": "assets/blue-dye-lab/v1/manifest.json",
+        "source_digest": "c7b646617a805c0640d530763bee5e0562533cdeaf99340d821e5b5059cabe4b"
+      }
+    ],
+    "coordinates": {
+      "handedness": "right",
+      "units": "m",
+      "up_axis": "Y"
+    },
+    "dependencies": [
+      {
+        "entity_id": "lab",
+        "id": "guard-lab",
+        "instance_id": "lab",
+        "kind": "runtime",
+        "runtime_owner": {
+          "epoch": "boot-lab-0",
+          "machine_id": "lab"
+        }
+      }
+    ],
+    "id": "blue-dye",
+    "instances": [
+      {
+        "asset_id": "blue-dye-lab",
+        "asset_version": 1,
+        "id": "lab",
+        "name": "Blue dye photometry",
+        "transform": {
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ],
+          "translation_m": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      }
+    ],
+    "regions": [],
+    "revision": 4,
+    "room_width_depth_height_m": [
+      26,
+      8,
+      5
+    ],
+    "schema_version": "0.3.0"
+  },
+  "scope": {
+    "agent_instances": [
+      "lab"
+    ],
+    "axes": [
+      "axis-shuttle",
+      "axis-reach",
+      "axis-fork",
+      "axis-water-1",
+      "axis-reference-1",
+      "axis-control-1",
+      "axis-sample-1",
+      "axis-drain-1",
+      "axis-water-2",
+      "axis-reference-2",
+      "axis-control-2",
+      "axis-sample-2",
+      "axis-drain-2",
+      "axis-water-3",
+      "axis-reference-3",
+      "axis-control-3",
+      "axis-sample-3",
+      "axis-drain-3"
+    ],
+    "bodies": {
+      "lab": "mount"
+    },
+    "control": {
+      "instance_id": "lab",
+      "run_id": "boot-lab-0-run",
+      "world_id": "workshop"
+    },
+    "geoms": []
+  }
+}

@@ -1,4 +1,5 @@
 //! Single-owner machine execution. Physics bindings only exchange controls and observations.
+mod assay;
 mod assembly;
 mod batch;
 mod checkpoint;
@@ -10,7 +11,7 @@ mod live_credentials;
 mod motion;
 mod process;
 mod program;
-mod sequence;
+pub(crate) mod sequence;
 mod stock;
 pub mod stream;
 mod transfer;
@@ -654,7 +655,7 @@ impl Execution {
         allowed_axes: std::collections::BTreeSet<String>,
         allowed_actions: std::collections::BTreeSet<String>,
     ) -> Result<Self, Error> {
-        if config.get("live_process").is_some() || config.get("live_assembly").is_some() {
+        if sequence::pinned(config) {
             return Err(fail("Process requires scoped observation"));
         }
         if config.get("live_program").is_some() {

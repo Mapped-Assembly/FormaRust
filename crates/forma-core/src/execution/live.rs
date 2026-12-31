@@ -167,8 +167,7 @@ pub fn check_inputs(files: &Files) -> Result<Option<String>, Error> {
     }
     if paths.len() == 1
         && config.get("live_inventory").is_none()
-        && config.get("live_process").is_none()
-        && config.get("live_assembly").is_none()
+        && !super::sequence::pinned(&config)
         && model == "model.xml"
         && (config.get("cartesian").is_none() || config.get("instance_controls").is_some())
     {
@@ -300,11 +299,10 @@ impl Cursor {
                 "Inventory requires an exclusive pinned instance workcell",
             ));
         }
-        if config.get("live_process").is_some() != (cursor.profile == "interactive-process/1") {
-            return Err(fail("Invalid process profile"));
-        }
-        if config.get("live_assembly").is_some() != (cursor.profile == "interactive-assembly/1") {
-            return Err(fail("Invalid assembly profile"));
+        for p in super::sequence::PROFILES {
+            if config.get(p.input).is_some() != (cursor.profile == p.profile) {
+                return Err(fail(&format!("Invalid {} profile", p.inventory)));
+            }
         }
         let program = config.get("live_program").is_some();
         if program != (cursor.profile == PROGRAM)
@@ -377,20 +375,11 @@ impl Cursor {
                 .is_some_and(|v| v.get("batch").is_some())
             {
                 "interactive-batch/1"
-            } else if self
-                .inventory
-                .as_ref()
-                .is_some_and(|v| v.get("process").is_some())
-            {
-                "interactive-process/1"
-            } else if self
-                .inventory
-                .as_ref()
-                .is_some_and(|v| v.get("assembly").is_some())
-            {
-                "interactive-assembly/1"
-            } else if self.inventory.is_some() {
-                "interactive-inventory/1"
+            } else if let Some(inv) = &self.inventory {
+                super::sequence::PROFILES
+                    .iter()
+                    .find(|p| inv.get(p.inventory).is_some())
+                    .map_or("interactive-inventory/1", |p| p.profile)
             } else if factory_profile {
                 "interactive-factory/1"
             } else {

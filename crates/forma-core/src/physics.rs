@@ -7,6 +7,8 @@ use std::collections::BTreeSet;
 
 mod assembly;
 mod gantry;
+mod guided;
+mod metering;
 mod process;
 mod truck;
 
@@ -196,6 +198,9 @@ pub fn bind(config: &Value, model: &Value) -> Result<Vec<Binding>, Error> {
     }
     if actuators.len() != model["actuator_names"].as_array().map_or(0, Vec::len) {
         return Err(error("Every native actuator requires a binding"));
+    }
+    if let Some(plan) = config.get("live_assay") {
+        metering::validate(plan, model, &result)?;
     }
     if let Some(plan) = config.get("live_assembly") {
         assembly::validate(plan, model, &result)?;

@@ -15,12 +15,14 @@ from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
 
 from instance_motion import Json, write_package
+from lab_evidence import lab_evidence, pending_fill
 from live_checkpoint import cursor
 from microquad_evidence import mechanics, microquad_evidence
 from mill_evidence import mill_evidence
 from playwright.sync_api import Browser, sync_playwright
 from project_hosts import compare_hosts
 from project_rejections import (
+    check_lab_replay,
     check_microquad_replay,
     check_mill_replay,
     check_rejections,
@@ -30,10 +32,19 @@ from project_rejections import (
 )
 from trial_evidence import locator_evidence, moisture_evidence
 
-# Change only MJCF. Each intervention keeps the authored goals and predicates.
+# Mechanical interventions change only MJCF. The assay also exercises its
+# declared detector offset, retry policy and opening stock.
 OBSTACLE = (".//body[@name='barrier2']", "pos", ".085 .12 .021")
 GATE = (".//body[@name='gate']", "pos", ".91 0 .02")
+SHORT_DRAW = (".//body[@name='sample-3']", "pos", ".189 .079 .099")
 INTERVENTIONS = {
+    "lab": {
+        "mixed": [SHORT_DRAW],
+        "mixed-held": [SHORT_DRAW],
+        "missing-control": [],
+        "missed-pickup": [(".//geom[@name='saddle']", "pos", "0 0 -.017")],
+        "blocked-drain": [(".//body[@name='drain-1']", "pos", "-.102 .079 .13")],
+    },
     "microquad": {
         "missed-drive": [(".//body[@name='drive-2']", "pos", ".097 .0325 .018")],
         "misaligned": [(".//body[@name='header-r']", "pos", ".014 0 .03")],
@@ -83,7 +94,14 @@ def intervene(project: Path, variant: str) -> None:
         steps = cell["configuration.json"]["live_program"]["steps"]
         assert len(steps) == 23
         del steps[11:21]
+    elif project.name == "lab" and variant == "missing-control":
+        cell["configuration.json"]["live_assay"]["benches"][0]["settings"]["control_mg"] = 0
     else:
+        if project.name == "lab" and variant in {"mixed", "mixed-held"}:
+            benches = cell["configuration.json"]["live_assay"]["benches"]
+            benches[1]["settings"]["detector_bias"] = 0.078
+            for lane in (1, 2):
+                benches[lane]["settings"]["retry"] = variant == "mixed"
         model = ET.fromstring(cell["model.xml"])
         for selector, attribute, value in INTERVENTIONS[project.name][variant]:
             (item,) = model.findall(selector)
@@ -310,7 +328,9 @@ def compare_checkpoints(
     initial = out / "native/start.forma.zip"
     final = out / "native/final.forma.zip"
     transfer = result["acceptance"] == "confirmed_transfer"
-    automatic = result["acceptance"] in {"confirmed_batch", "measured_process", "verified_assembly"}
+    automatic = result["acceptance"] in {
+        "confirmed_batch", "measured_process", "verified_assembly", "measured_assay"
+    }
     study = result["acceptance"] == "retention_gain"
     worker = out / "wasm"
     worker.mkdir()
@@ -360,30 +380,22 @@ def compare_checkpoints(
     }
 
 
-def resume_proof(
-    browser: Browser, service: Path, kit: Path, case: Path, result: Json, end: Json
-) -> Json:
-    """Interrupt a loaded, released kit before the proof dwell can authorize assembly."""
-    work = case / "proof"
+def resume_at(
+    browser: Browser, service: Path, kit: Path, case: Path, result: Json, stage: str, tick: int
+) -> tuple[Json, Json]:
+    """Interrupt one continuous motion and compare all three continuations with the original."""
+    work = case / stage
     native = work / "native"
     native.mkdir(parents=True)
     partial, resumed = native / "start.forma.zip", native / "final.forma.zip"
-    trace = end["inventory"]["assembly"]["trace"]
-    (proof,) = [row for row in trace if row["phase"] == "proof"]
-    plan = json.loads((case / "microquad/configuration.json").read_bytes())["live_assembly"]
-    dwell = math.ceil(plan["dwell_s"] / end["timestep"]) + 1
-    tick = proof["tick"] - proof["settled_ticks"] + dwell // 2
-    subprocess.check_output(
-        [service, "live", "resume", case / "native/start.forma.zip", str(tick), partial],
-        timeout=180,
-    )
+    end = cursor(case / "native/final.forma.zip")
+    assert 0 < tick < end["tick"]
+    reply = json.loads(subprocess.check_output(
+        [service, "live", "resume", case / "native/start.forma.zip", str(tick), partial], timeout=180
+    ))
     mid = cursor(partial)
-    pending = mid["inventory"]["assembly"]
-    assert mid["tick"] == tick and pending["status"] == "running"
-    assert pending["phase"] == "proof" and pending["trace"] == trace[:proof["stage"]]
-    assert 0 < pending["measurements"]["proof_ticks"] == dwell // 2 < dwell
-    assert not pending["verified"] and not pending["lifecycle"]["events"]
-    assert pending["held"] == len(pending["reservations"]) == 18
+    assert mid["tick"] == tick == reply["tick"] and reply["status"] == "running"
+    assert mid["profile"] == end["profile"] and mid["integration"] != end["integration"]
     subprocess.check_output(
         [service, "live", "resume", partial, str(end["tick"] - tick), resumed],
         timeout=180,
@@ -393,6 +405,26 @@ def resume_proof(
         [service, "live", "html", partial, kit, native / "world.html"], timeout=180
     )
     checks = compare_checkpoints(browser, service, work, result, end, start_tick=tick)
+    assert checks["initial_feedback"]["positions"] == reply["positions"]
+    return mid, checks
+
+
+def resume_proof(
+    browser: Browser, service: Path, kit: Path, case: Path, result: Json, end: Json
+) -> Json:
+    """Interrupt a loaded, released kit before the proof dwell can authorize assembly."""
+    trace = end["inventory"]["assembly"]["trace"]
+    (proof,) = [row for row in trace if row["phase"] == "proof"]
+    plan = json.loads((case / "microquad/configuration.json").read_bytes())["live_assembly"]
+    dwell = math.ceil(plan["dwell_s"] / end["timestep"]) + 1
+    tick = proof["tick"] - proof["settled_ticks"] + dwell // 2
+    mid, checks = resume_at(browser, service, kit, case, result, "proof", tick)
+    pending = mid["inventory"]["assembly"]
+    assert pending["status"] == "running"
+    assert pending["phase"] == "proof" and pending["trace"] == trace[:proof["stage"]]
+    assert 0 < pending["measurements"]["proof_ticks"] == dwell // 2 < dwell
+    assert not pending["verified"] and not pending["lifecycle"]["events"]
+    assert pending["held"] == len(pending["reservations"]) == 18
     mechanics(case / "microquad", pending, checks.pop("initial_feedback"), raised=True)
     return checks
 
@@ -423,17 +455,20 @@ def trial(
     assert process == (source.name == "mill")
     assembly = spec["acceptance"] == "verified_assembly"
     assert assembly == (source.name == "microquad")
+    assay = spec["acceptance"] == "measured_assay"
+    assert assay == (source.name == "lab")
+    automatic = batch or process or assembly or assay
     assert len(start["moves"]) == 1
     assert start["moves"][0]["request"] == end["moves"][0]["request"]
     assert end["moves"][0]["request"]["parameters"] == (
-        spec["position"] if batch or process or assembly else {"position": spec["position"]}
+        spec["position"] if automatic else {"position": spec["position"]}
     )
     assert start["target"] == end["target"] == result["target"]
     assert start.get("lineage", []) == end.get("lineage", [])
     assert end["target"]["instance_id"] == spec["instance"]
     assert end["target"]["configuration_sha256"] == spec["configuration_sha256"]
     blocked = variant in {"blocked", "departure-jam", "wrong-stop"}
-    assert result["accepted"] == (variant in {"clear", "recovered"})
+    assert result["accepted"] == (variant in {"clear", "recovered", "mixed"})
     assert result["acceptance"] == spec["acceptance"]
     assert (
         result["motion"]
@@ -441,10 +476,12 @@ def trial(
         == ("timed_out" if blocked else "completed")
     )
     transfer = spec["acceptance"] == "confirmed_transfer"
-    if not (batch or process or assembly):
+    if not automatic:
         assert len(end["moves"]) == 1
     counts = {}
-    if assembly:
+    if assay:
+        counts = lab_evidence(project, variant, start, end, result)
+    elif assembly:
         counts = microquad_evidence(project, variant, start, end, result)
     elif process:
         counts = mill_evidence(project, variant, start, end, result)
@@ -482,6 +519,12 @@ def trial(
         checks["retry_fork"] = fork_recovery(browser, service, kit, out)
     if assembly and variant == "clear":
         checks["proof_resume"] = resume_proof(browser, service, kit, out, result, end)
+    if assay and variant == "mixed":
+        trace = end["inventory"]["assay"]["trace"]
+        (short,) = [row for row in trace if row["phase"] == "dispense" and row["round"] == 5]
+        mid, resumed = resume_at(browser, service, kit, out, result, "fill", short["tick"])
+        pending_fill(mid, short, resumed.pop("initial_feedback"))
+        checks["fill_resume"] = resumed
     return {
         **checks,
         **counts,
@@ -621,6 +664,7 @@ def verify(
         ("trials", check_trial_replay),
         ("mill", check_mill_replay),
         ("microquad", check_microquad_replay),
+        ("lab", check_lab_replay),
     ):
         if only in (None, name):
             with TemporaryDirectory() as temp:
@@ -635,6 +679,11 @@ def verify(
             gains = case["retention_delta_l"]
             selected = case["scenario"]
             outcome = f"{gains[selected]:+.2f} L for {selected}, {gains['transparent-control']:.2f} L full transmission"
+        elif "assays" in case:
+            outcome = (
+                f"{case['verified']} verified, {case['held']} held, "
+                f"{case['waste_mg']:,} mg waste, {case['cell_mg']:,} mg in cells"
+            )
         elif "peak_lift_mm" in case:
             if case["accepted"]:
                 outcome = (
@@ -685,6 +734,11 @@ def verify(
         summary.append(
             "All three hosts also resumed the microquad under load and reproduced the uninterrupted save."
         )
+    if only in (None, "lab"):
+        summary.append(
+            "All three hosts resumed with the 1,600 mg short fill still in the cell. "
+            "The failed fill went to waste before retrying the draw."
+        )
     if only is None:
         summary.append(
             "Line dispatch ends at the dock. Yard dispatch requires the loaded truck to depart."
@@ -716,6 +770,10 @@ def main() -> None:
     selection.add_argument(
         "--microquad-only", action="store_const", dest="only", const="microquad",
         help="Run only the microquad assembly and proof lift checks",
+    )
+    selection.add_argument(
+        "--lab-only", action="store_const", dest="only", const="lab",
+        help="Run only the lab transfer, metering and assay checks",
     )
     args = parser.parse_args()
     fixtures = Path(__file__).resolve().parents[2] / "fixtures/projects126"

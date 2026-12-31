@@ -145,17 +145,18 @@ pub fn checkpoint_manifest(bytes: &[u8]) -> Result<Value, Error> {
         }
         LiveCheckpoint::Machine(cursor) => {
             let mut run = serde_json::to_value(&cursor).map_err(|_| invalid("run"))?;
-            if !matches!(
+            if !(matches!(
                 run["profile"].as_str(),
                 Some(
                     "interactive-position/1"
                         | "interactive-transfer/1"
                         | "interactive-batch/1"
-                        | "interactive-process/1"
-                        | "interactive-assembly/1"
                         | "interactive-program/1"
                 )
-            ) || !cursor.remaining().is_empty()
+            ) || crate::execution::sequence::PROFILES
+                .iter()
+                .any(|p| run["profile"] == p.profile))
+                || !cursor.remaining().is_empty()
             {
                 return Err(invalid("run.profile"));
             }
@@ -213,8 +214,7 @@ pub fn checkpoint_manifest(bytes: &[u8]) -> Result<Value, Error> {
         .unwrap_or_default();
     let agent_eligible = !autonomous
         && config.get("live_batch").is_none()
-        && config.get("live_process").is_none()
-        && config.get("live_assembly").is_none()
+        && !crate::execution::sequence::pinned(&config)
         && tick == 0
         && lineage.is_empty()
         && run["moves"]

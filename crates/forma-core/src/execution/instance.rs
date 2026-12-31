@@ -270,26 +270,34 @@ impl Execution {
             })?;
             session.production = Some(production);
         }
-        if let Some(raw) = config.get("live_assembly") {
-            if [
-                "live_program",
-                "live_process",
-                "cartesian",
-                "live_inventory",
-                "live_factory",
-            ]
-            .iter()
-            .any(|key| config.get(key).is_some())
+        if super::sequence::pinned(config) {
+            if super::sequence::PROFILES
+                .iter()
+                .filter(|p| config.get(p.input).is_some())
+                .count()
+                != 1
+                || [
+                    "live_program",
+                    "cartesian",
+                    "live_inventory",
+                    "live_factory",
+                    "live_batch",
+                    "live_transfer",
+                ]
+                .iter()
+                .any(|key| config.get(key).is_some())
             {
-                return Err(fail("Exclusive assembly workcell required"));
+                return Err(fail("Expected one exclusive position sequence"));
             }
-            execution.bind_assembly(raw)?;
-        }
-        if let Some(raw) = config.get("live_process") {
-            if config.get("live_program").is_some() || config.get("cartesian").is_some() {
-                return Err(fail("Exclusive position process required"));
+            if let Some(raw) = config.get("live_assembly") {
+                execution.bind_assembly(raw)?;
             }
-            execution.bind_process(raw)?;
+            if let Some(raw) = config.get("live_process") {
+                execution.bind_process(raw)?;
+            }
+            if let Some(raw) = config.get("live_assay") {
+                execution.bind_assay(raw)?;
+            }
         }
         if config.get("live_program").is_some() {
             let program = super::program::Program::bind(&execution, config, request, observation)?;

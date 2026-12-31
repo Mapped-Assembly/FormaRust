@@ -36,7 +36,8 @@ def _blank_host(html: Path, seed: Path, destination: Path, start_tick: int) -> d
     else:
         assert world["goal"]["status"] == "accepted"
     if world["profile"] in {
-        "interactive-program/1", "eco-retention/1", "interactive-process/1", "interactive-assembly/1"
+        "interactive-program/1", "eco-retention/1", "interactive-process/1",
+        "interactive-assembly/1", "interactive-assay/1",
     }:
         assert not world["agent_eligible"]
         assert manifest["modes"] == {"live": 1, "agent": 0, "recorded_replay": 0}
@@ -113,7 +114,27 @@ def _trial_display(page: Page, final: dict[str, Any]) -> None:
 
 def _inventory_display(page: Page, stock: dict[str, Any]) -> None:
     """Compare visible project outcomes to the worker's terminal ledger."""
-    if "assembly" in stock:
+    if "assay" in stock:
+        assay = stock["assay"]
+        benches = assay["benches"]
+        waste = sum(b["waste_mg"] for b in benches)
+        cell = sum(b["cell_mg"] for b in benches)
+        retries = sum(a["retry"] for b in benches for a in b["attempts"])
+        expect(page.locator("#agent")).to_be_hidden()
+        expect(page.locator("#replay")).to_be_hidden()
+        expect(page.locator("#outcome")).to_have_text(assay["status"])
+        expect(page.locator("#position")).to_have_text(f"{assay['verified']} / {len(benches)}")
+        expect(page.locator("#progress")).to_have_text(
+            f"{cell} mg in cells · {waste} mg waste" + (f" · {retries} retries" if retries else "")
+        )
+        if assay["held"]:
+            fault = assay["trace"][-1]["cause"] or next(b["reason"] for b in benches if b["reason"])
+            notice = f"Blocked · {fault} · {assay['held']} held"
+        else:
+            means = " / ".join(f"{b['mean_mg_l']:.3f}" for b in benches)
+            notice = f"Verified · {means} mg/L"
+        expect(page.locator("#notice")).to_have_text(notice)
+    elif "assembly" in stock:
         assembly = stock["assembly"]
         trace = assembly["trace"]
         proof = next((row for row in trace if row["phase"] == "proof"), assembly["measurements"])
