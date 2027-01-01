@@ -838,6 +838,11 @@ fn joined_inside_edges_regenerate_and_reject_overlapping_setbacks() {
         let mut doc = Design::default();
         load(&mut doc, fixture(name)).unwrap();
         let key = binding(&doc);
+        if name == "plinth" {
+            // Same incidence order as the independent volume integral.
+            let topology = "network/9/21/49.43.83.89.46.86.94.4c.a8.b0.114.130.10c.128/inside/";
+            assert!(key.contains(topology), "{key}");
+        }
         let before = doc.step().unwrap();
         let mut nodes = saved(&doc);
         nodes[5]["feature"]["network_radii"]["vertices"][vertex] = json!(1.9);

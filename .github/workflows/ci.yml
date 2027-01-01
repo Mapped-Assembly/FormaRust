@@ -1,7 +1,41 @@
 name: Rust core
 on: [push, pull_request]
+concurrency:
+  group: forma-ci-${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && format('pr-{0}', github.event.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' }}
+
 jobs:
+  overlap:
+    name: Check ci push overlap
+    if: >-
+      github.event_name == 'push' && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' &&
+      github.ref_type == 'branch' && !github.ref_protected &&
+      github.ref_name != 'dev' && github.ref_name != 'main' &&
+      github.ref_name != github.event.repository.default_branch && !startsWith(github.ref_name, 'release/')
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      pr_run: ${{ steps.match.outputs.pr_run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - name: Identify an equivalent active PR job
+        id: match
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/overlap.py
+
   validate:
+    needs: overlap
+    # A PR always runs. A missing or unsuccessful probe keeps the push independent.
+    if: >-
+      !cancelled() && (github.event_name != 'push' || github.run_attempt != '1' ||
+      vars.FORMA_CI_FULL == 'true' || needs.overlap.result != 'success' || !needs.overlap.outputs.pr_run)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,6 +61,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Check CI coverage and scheduling controls
+        run: |
+          python -m pip install --target "$RUNNER_TEMP/ci-tools" PyYAML==6.0.3
+          export PYTHONPATH="$RUNNER_TEMP/ci-tools"
+          python scripts/ci/inventory.py
+          python -m unittest discover -s scripts/ci -v
+          npm ci --prefix scripts/ci --ignore-scripts --no-audit --no-fund
+          node scripts/ci/test_scheduler.mjs
       - name: Run Aegis 11 mesh regression and trajectory controls (#363)
         env:
           AEGIS363_OUT: ${{ runner.temp }}/aegis363

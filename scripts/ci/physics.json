@@ -1,0 +1,40 @@
+{
+  "trajectory": [
+    "alternative-around",
+    "carried-payload-collision",
+    "gantry-unobstructed",
+    "held-failure-5101",
+    "held-gantry-reference",
+    "held-reference-5105",
+    "obstructed-intermediate",
+    "preview-step-budget",
+    "robot-self-collision",
+    "stale-revision",
+    "support-contact",
+    "unauthorized-action",
+    "unreachable-endpoint"
+  ],
+  "release": [
+    "failure-5101",
+    "failure-5104",
+    "failure-5105",
+    "failure-5107",
+    "failure-5108",
+    "failure-5109",
+    "failure-5110",
+    "failure-5111",
+    "gantry-reference",
+    "reference-5101",
+    "reference-5102",
+    "reference-5103",
+    "reference-5104",
+    "reference-5105",
+    "reference-5106",
+    "reference-5107",
+    "reference-5108",
+    "reference-5109",
+    "reference-5110",
+    "reference-5111",
+    "reference-5112"
+  ]
+}

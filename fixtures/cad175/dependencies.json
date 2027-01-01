@@ -12,11 +12,15 @@
     "crates/forma-service/src/http/artifacts.rs": "398dd2984279689aebf4f358616be6adc4147e5ac3b2f80dd1026f9d30d3a685",
     "crates/forma-service/src/http/native.rs": "24c0e70461d3869800ba21fa27c1bee400215e8a72ad09a4f15b8600a0f7f7cb",
     "crates/forma-core/src/workbench/solver/assembly.rs": "e26a6df07a4cfda3d572069a8aa5aa2f0dac509f0a0d9e9391000b34bf2c0f7a",
-    "crates/forma-core/src/workbench/solver/assembly/machine.rs": "35a75a898482896afcd1e157c2d9dd5a86a497d8fa628e5bfbccc056dbda7d13"
+    "crates/forma-core/src/workbench/solver/assembly/machine.rs": "35a75a898482896afcd1e157c2d9dd5a86a497d8fa628e5bfbccc056dbda7d13",
+    "scripts/ci/inventory.py": "02df16e618bf891b044f00d2f966da1790d4b9c379017016c6fe28127811b8bc",
+    "scripts/ci/overlap.py": "4d48e7c0c649393b309f6efd907f2a4ba46a27ef3cf74f6642a799e13db66257",
+    "scripts/ci/test_overlap.py": "f96b66ea2d6c077170181f2407967b47b6cdcda7903efd13e28c0b1fc495ce09",
+    "scripts/ci/test_scheduler.mjs": "ec8a22bc82676e8ecd680bbf9b369e6a22287475de9531f7940bcade6f180812"
   },
   "reference": {
     ".github/workflows/blend-acceptance.yml": "aadca43107f81332c1f4569b154855a58d5db30d1650af9beaca439fe700d04d",
-    ".github/workflows/openforma-adapter.yml": "daf38c9a1aab7d032077af22afa7dd233cfa212f2318c52cea96432fe3acb918",
+    ".github/workflows/openforma-adapter.yml": "c0008f1261a386a4b5490db1f21b0d083d9d912a76cef306853c562ead81aa7d",
     ".github/workflows/step-assemblies.yml": "d35b4476ec2529cfb2fe41723a72bcf8e0c83acf878a176e448469e80320c3e4",
     "crates/forma-core/examples/sheet_exchange.rs": "c81e1db86f4b774fdc7253d78590b00969ab0471b18d079c67c6b4015f43ad0b",
     "crates/forma-core/src/workbench/spline/sheet/tests.rs": "0338d44584e4bcb9edf3b36ebb52c1152262be9a74a153b6bc29c9136e4430b0",

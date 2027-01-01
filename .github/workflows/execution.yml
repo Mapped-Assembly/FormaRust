@@ -1,7 +1,41 @@
 name: Shared native and WASM execution
 on: [push, pull_request]
+concurrency:
+  group: forma-execution-${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && format('pr-{0}', github.event.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' }}
+
 jobs:
+  overlap:
+    name: Check execution push overlap
+    if: >-
+      github.event_name == 'push' && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' &&
+      github.ref_type == 'branch' && !github.ref_protected &&
+      github.ref_name != 'dev' && github.ref_name != 'main' &&
+      github.ref_name != github.event.repository.default_branch && !startsWith(github.ref_name, 'release/')
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      pr_run: ${{ steps.match.outputs.pr_run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - name: Identify an equivalent active PR job
+        id: match
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/overlap.py
+
   physics:
+    needs: overlap
+    # A PR always runs. A missing or unsuccessful probe keeps the push independent.
+    if: >-
+      !cancelled() && (github.event_name != 'push' || github.run_attempt != '1' ||
+      vars.FORMA_CI_FULL == 'true' || needs.overlap.result != 'success' || !needs.overlap.outputs.pr_run)
     # Playwright 1.56.1 in scripts/portability has no Chromium shell for Ubuntu 26.04.
     runs-on: ubuntu-24.04
     steps:
@@ -218,6 +252,7 @@ jobs:
           LD_LIBRARY_PATH: /tmp/forma-mujoco
         run: |
           python scripts/portability/verify_projects.py target/debug/forma-service target/live-kit target/projects
+          python scripts/ci/projects.py target/projects/report.json --revision "$GITHUB_SHA"
           python scripts/portability/compare_transfer.py target/physical target/projects >> target/projects/summary.md
           cat target/projects/summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Verify offline Studio, Workbench and live HTML through WebGL loss and recovery
@@ -432,8 +467,10 @@ jobs:
             evidence/embodied-p5.3/{input-index.json,input-blobs/} \
             evidence/embodied-p5.3-v3/raw/experiments/wasm-v3/summary.json.gz \
             fixtures/grasp-gantry/; then
+            echo not-selected > "$RUNNER_TEMP/replay-selection"
             exit 0
           fi
+          echo selected > "$RUNNER_TEMP/replay-selection"
           git sparse-checkout add --stdin <<'PATHS'
           /evidence/embodied-p5.3/input-blobs/
           /evidence/embodied-p5.3-v3/raw/experiments/wasm-v3/summary.json.gz
@@ -459,8 +496,20 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      - name: Check executed trajectory and release cases on both hosts
+        if: "!cancelled()"
+        run: python scripts/ci/receipts.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: execution-coverage
+          path: target/execution-coverage.json
+          if-no-files-found: error
+          retention-days: 14
+
   offline-resume:
     needs: physics
+    if: "!cancelled() && needs.physics.result == 'success'"
     runs-on: ubuntu-24.04
     # A separate VM without a checkout, Forma installation or source workspace.
     steps:

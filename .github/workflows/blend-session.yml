@@ -8,6 +8,9 @@ on:
     branches: [main, dev]
     paths:
       - .github/workflows/blend-session.yml
+      - crates/forma-core/src/workbench/kernel.rs
+      - crates/forma-core/src/workbench/kernel/**
+      - crates/forma-core/src/workbench/profiles.rs
       - crates/forma-core/src/workbench/blend.rs
       - crates/forma-core/src/workbench/blend/**
       - crates/forma-core/src/guided/cad/step/analytic/blend.rs
@@ -21,8 +24,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: blend-session-${{ github.event.pull_request.number || 'dev' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: forma-blend-session-${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && format('pr-{0}', github.event.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' }}
 
 jobs:
   chromium:

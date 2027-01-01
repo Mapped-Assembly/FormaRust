@@ -1,0 +1,2042 @@
+{
+  "schema": 1,
+  "workflows": {
+    ".github/workflows/blend-acceptance.yml": {
+      "name": "Independent blend acceptance",
+      "on": {
+        "workflow_dispatch": "",
+        "pull_request": {
+          "branches": [
+            "dev"
+          ],
+          "paths": [
+            ".github/workflows/blend-acceptance.yml",
+            "crates/forma-core/src/workbench/kernel.rs",
+            "crates/forma-core/src/workbench/kernel/**",
+            "crates/forma-core/src/workbench/profiles.rs",
+            "crates/forma-core/src/workbench/blend.rs",
+            "crates/forma-core/src/workbench/blend/**",
+            "crates/forma-core/src/guided/cad/step/analytic/blend.rs",
+            "crates/forma-core/examples/blend_exchange.rs",
+            "fixtures/blends178/**",
+            "scripts/audit-blends.py",
+            "scripts/check-blends.py",
+            "scripts/check-folded-junctions.py"
+          ]
+        }
+      },
+      "concurrency": {
+        "group": "forma-blend-acceptance-${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && format('pr-{0}', github.event.number) || format('run-{0}', github.run_id) }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' }}"
+      },
+      "jobs": {
+        "export": {
+          "name": "export",
+          "needs": [],
+          "if": "success()",
+          "os": "ubuntu-24.04",
+          "matrix": {},
+          "profile": "Rust debug",
+          "fixtures": "blends178",
+          "controls": "export before installing CAD tools",
+          "cases": [
+            "Export in Rust before installing independent CAD tools"
+          ],
+          "artifacts": [
+            {
+              "if": "success()",
+              "name": "acceptance-native",
+              "path": "target/native/",
+              "retention-days": "14",
+              "if-no-files-found": "error"
+            }
+          ]
+        },
+        "verify": {
+          "name": "verify",
+          "needs": [
+            "export"
+          ],
+          "if": "success()",
+          "os": "ubuntu-24.04",
+          "matrix": {
+            "shard": [
+              "0",
+              "1",
+              "2",
+              "3",
+              "4",
+              "5",
+              "6",
+              "7",
+              "8",
+              "9",
+              "10",
+              "11"
+            ]
+          },
+          "profile": "independent OCP",
+          "fixtures": "acceptance-native",
+          "controls": "revision and solid checks in fresh processes",
+          "cases": [
+            "Install independent verifier",
+            "Check every assigned solid in a fresh process"
+          ],
+          "artifacts": [
+            {
+              "if": "always()",
+              "name": "acceptance-${{ matrix.shard }}",
+              "path": "target/results/",
+              "retention-days": "14",
+              "if-no-files-found": "error"
+            }
+          ]
+        }
+      },
+      "sha256": "f8a990e841d51c2a4c21c91ed02167e40a61d2d854132e50df342e1db5fe05da"
+    },
+    ".github/workflows/blend-session.yml": {
+      "name": "Offline Chromium blend sessions",
+      "on": {
+        "schedule": [
+          {
+            "cron": "23 7 * * *"
+          }
+        ],
+        "workflow_dispatch": "",
+        "pull_request": {
+          "branches": [
+            "main",
+            "dev"
+          ],
+          "paths": [
+            ".github/workflows/blend-session.yml",
+            "crates/forma-core/src/workbench/kernel.rs",
+            "crates/forma-core/src/workbench/kernel/**",
+            "crates/forma-core/src/workbench/profiles.rs",
+            "crates/forma-core/src/workbench/blend.rs",
+            "crates/forma-core/src/workbench/blend/**",
+            "crates/forma-core/src/guided/cad/step/analytic/blend.rs",
+            "crates/forma-core/examples/blend_exchange.rs",
+            "fixtures/blends178/**",
+            "scripts/verify-blends.py",
+            "scripts/summarize-blend-session.py",
+            "scripts/test-blend-session.py"
+          ]
+        }
+      },
+      "concurrency": {
+        "group": "forma-blend-session-${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && format('pr-{0}', github.event.number) || format('run-{0}', github.run_id) }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' }}"
+      },
+      "jobs": {
+        "chromium": {
+          "name": "chromium",
+          "needs": [],
+          "if": "success()",
+          "os": "ubuntu-24.04",
+          "matrix": {},
+          "profile": "Rust + offline Chromium",
+          "fixtures": "blends178",
+          "controls": "cold and persistent browser sessions",
+          "cases": [
+            "Identify the checkout and host",
+            "Install browser and pinned WASM tooling",
+            "Build native references and offline Studio from the same source",
+            "Compare persistent and fresh pages for both workloads",
+            "Verify detached DOM cleanup and deliberate failures separately [if ${{ !cancelled() && steps.build.outcome == 'success' }}]",
+            "Preserve trace and memory diagnostics even on failure [if always()]"
+          ],
+          "artifacts": [
+            {
+              "if": "always()",
+              "name": "blend-session-${{ github.run_id }}-${{ github.run_attempt }}",
+              "path": "target/blend-session/",
+              "retention-days": "14",
+              "if-no-files-found": "error"
+            }
+          ]
+        }
+      },
+      "sha256": "8df2ff4ab5e560096e46d4f5e00fe9b0066dedc4f091ce5a68fbb258594150dd"
+    },
+    ".github/workflows/cad-migration.yml": {
+      "name": "CAD migration inventory",
+      "on": {
+        "pull_request": {
+          "branches": [
+            "dev",
+            "main"
+          ]
+        },
+        "workflow_dispatch": ""
+      },
+      "concurrency": {
+        "group": "forma-cad-migration-${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && format('pr-{0}', github.event.number) || format('run-{0}', github.run_id) }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' }}"
+      },
+      "jobs": {
+        "audit": {
+          "name": "audit",
+          "needs": [],
+          "if": "success()",
+          "os": "ubuntu-24.04",
+          "matrix": {},
+          "profile": "native and worker",
+          "fixtures": "guided-assembly, pinned OpenCAD and OpenForma",
+          "controls": "retired signatures and pins",
+          "cases": [
+            "Link the pinned MuJoCo runtime for the CAD package probe",
+            "Check audit regressions and exercise the standalone worker",
+            "Verify registry, source signatures and fixture pins without installing the legacy stack"
+          ],
+          "artifacts": [
+            {
+              "if": "always()",
+              "name": "cad175",
+              "path": "target/cad175/"
+            }
+          ]
+        },
+        "independent-geometry": {
+          "name": "independent-geometry",
+          "needs": [
+            "audit"
+          ],
+          "if": "success()",
+          "os": "ubuntu-24.04",
+          "matrix": {},
+          "profile": "independent OCP",
+          "fixtures": "cad175",
+          "controls": "geometry comparison",
+          "cases": [
+            "pip install cadquery-ocp==7.8.1.1.post1",
+            "python scripts/cad175/verify_geometry.py"
+          ],
+          "artifacts": []
+        }
+      },
+      "sha256": "3d132e2e45fdd6a836d228559d2c46d96d7942be9a684be1c1bd4e50a7be72f9"
+    },
+    ".github/workflows/cad-parity.yml": {
+      "name": "CAD host parity",
+      "on": {
+        "pull_request": {
+          "branches": [
+            "dev",
+            "main"
+          ]
+        },
+        "workflow_dispatch": ""
+      },
+      "concurrency": {
+        "group": "forma-cad-parity-${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && format('pr-{0}', github.event.number) || format('run-{0}', github.run_id) }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' }}"
+      },
+      "jobs": {
+        "parity": {
+          "name": "parity",
+          "needs": [],
+          "if": "success()",
+          "os": "ubuntu-24.04",
+          "matrix": {},
+          "profile": "native + offline WASM",
+          "fixtures": "cad175, Aegis",
+          "controls": "culling, transforms and parity",
+          "cases": [
+            "Install pinned engines and browser",
+            "Check Workbench culling against unculled frames and picks",
+            "Verify Studio WebGL transforms against MuJoCo",
+            "Verify Studio and standalone live render submissions",
+            "Compare native Rust with file-based offline Chromium"
+          ],
+          "artifacts": [
+            {
+              "if": "success()",
+              "name": "workbench-culling",
+              "path": "target/workbench-culling.json",
+              "if-no-files-found": "error"
+            },
+            {
+              "if": "always()",
+              "name": "studio-transforms",
+              "path": "target/studio-transforms/*.png"
+            },
+            {
+              "if": "always()",
+              "name": "render372",
+              "path": "target/render372/"
+            },
+            {
+              "if": "always()",
+              "name": "cad175-hosts",
+              "path": "target/cad175/results.json\ntarget/cad175/*.step\n",
+              "if-no-files-found": "error"
+            }
+          ]
+        },
+        "reference": {
+          "name": "reference",
+          "needs": [
+            "parity"
+          ],
+          "if": "success()",
+          "os": "ubuntu-24.04",
+          "matrix": {},
+          "profile": "independent OCP",
+          "fixtures": "cad175",
+          "controls": "reference geometry",
+          "cases": [
+            "pip install cadquery-ocp==7.8.1.1.post1",
+            "python scripts/cad175/reference.py"
+          ],
+          "artifacts": [
+            {
+              "if": "always()",
+              "name": "cad175-independent",
+              "path": "target/cad175/reference.json",
+              "if-no-files-found": "error"
+            }
+          ]
+        }
+      },
+      "sha256": "704ec0420575db22c3b157bbb37da2ffe8be64ef5084b533e104013b83054968"
+    },
+    ".github/workflows/ci.yml": {
+      "name": "Rust core",
+      "on": {
+        "push": "",
+        "pull_request": ""
+      },
+      "concurrency": {
+        "group": "forma-ci-${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && format('pr-{0}', github.event.number) || format('run-{0}', github.run_id) }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' }}"
+      },
+      "jobs": {
+        "overlap": {
+          "name": "Check ci push overlap",
+          "needs": [],
+          "if": "github.event_name == 'push' && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && github.ref_type == 'branch' && !github.ref_protected && github.ref_name != 'dev' && github.ref_name != 'main' && github.ref_name != github.event.repository.default_branch && !startsWith(github.ref_name, 'release/')",
+          "os": "ubuntu-24.04",
+          "matrix": {},
+          "profile": "read-only",
+          "fixtures": "push tree and PR merge parents",
+          "controls": "live PR job, tree and event equivalence",
+          "cases": [
+            "Identify an equivalent active PR job"
+          ],
+          "artifacts": []
+        },
+        "validate": {
+          "name": "validate",
+          "needs": [
+            "overlap"
+          ],
+          "if": "!cancelled() && (github.event_name != 'push' || github.run_attempt != '1' || vars.FORMA_CI_FULL == 'true' || needs.overlap.result != 'success' || !needs.overlap.outputs.pr_run)",
+          "os": "ubuntu-latest",
+          "matrix": {},
+          "profile": "debug, release, wasm32, Python 3.11",
+          "fixtures": "Aegis, guided fixtures, 5108, room-table",
+          "controls": "153 pairs, both pilots, blocked and partial assembly, round trips",
+          "cases": [
+            "cargo fmt --all -- --check",
+            "Check CI coverage and scheduling controls",
+            "Run Aegis 11 mesh regression and trajectory controls (#363)",
+            "Verify Aegis protective coverage and 153 swept pairs on both pilots (#363)",
+            "Verify all 153 pairs in partial gaits and recover every blocked panel (#363)",
+            "cargo clippy --workspace --all-targets --locked -- -D warnings",
+            "cargo test --workspace --locked",
+            "cargo check --locked -p forma-core --target wasm32-unknown-unknown",
+            "Test installed Python client against real HTTP service",
+            "Test workspace discovery and dashboard port recovery",
+            "Run the installed CLI boundary",
+            "Run the scene editing example"
+          ],
+          "artifacts": [
+            {
+              "if": "success()",
+              "name": "aegis363",
+              "path": "${{ runner.temp }}/aegis363/index.html\n${{ runner.temp }}/aegis363/trace.json\n${{ runner.temp }}/aegis363/gait.html\n${{ runner.temp }}/aegis363/gait-*.json\n${{ runner.temp }}/aegis363/partial-*.json\n${{ runner.temp }}/aegis363/assembly.html\n${{ runner.temp }}/aegis363/assembly-*.json\n",
+              "if-no-files-found": "error",
+              "retention-days": "7"
+            }
+          ]
+        },
+        "inventory-kit": {
+          "name": "inventory-kit",
+          "needs": [],
+          "if": "github.event_name == 'pull_request' || github.ref == 'refs/heads/dev'",
+          "os": "ubuntu-24.04",
+          "matrix": {},
+          "profile": "WASM + Studio",
+          "fixtures": "inventory matrix",
+          "controls": "Aegis fit and guarded checks",
+          "cases": [
+            "Package the candidate WASM and offline Studio for both platforms"
+          ],
+          "artifacts": [
+            {
+              "if": "success()",
+              "name": "inventory-kit",
+              "path": "target/inventory-kit/",
+              "if-no-files-found": "error",
+              "retention-days": "7"
+            }
+          ]
+        },
+        "portability": {
+          "name": "portability",
+          "needs": [
+            "inventory-kit"
+          ],
+          "if": "github.event_name == 'pull_request' || github.ref == 'refs/heads/dev'",
+          "os": "${{ matrix.os }}",
+          "matrix": {
+            "os": [
+              "ubuntu-24.04",
+              "windows-latest"
+            ]
+          },
+          "profile": "native + Node + offline Chromium",
+          "fixtures": "inventory-kit",
+          "controls": "scene, inventory and shift parity",
+          "cases": [
+            "python -m unittest discover -s scripts/portability -v",
+            "Prime the locked offline test dependencies",
+            "Compare scene, inventory and shift schedules across native, Node and offline Studio",
+            "Summarize tested pairs"
+          ],
+          "artifacts": [
+            {
+              "if": "always()",
+              "name": "portability-${{ matrix.os }}",
+              "path": "target/portability/",
+              "if-no-files-found": "warn"
+            }
+          ]
+        }
+      },
+      "sha256": "c666355feeffdb0f032b0a1f219321e5db43c79eca4b70bead98e3b8f12a4c65"
+    },
+    ".github/workflows/construction.yml": {
+      "name": "Native construction",
+      "on": {
+        "pull_request": {
+          "paths": [
+            ".github/workflows/construction.yml",
+            ".github/actions/native-service/**",
+            "Cargo.lock",
+            "Cargo.toml",
+            "crates/forma-core/**",
+            "crates/forma-service/src/physics/**",
+            "crates/forma-service/tests/navigation.rs",
+            "crates/forma-service/src/physics.rs",
+            "scripts/embodied_p8.py",
+            "scripts/p8_baseline.py",
+            "scripts/run-embodied-p8.py",
+            "scripts/run-embodied-p5.py",
+            "scripts/prepare-gantry-manipulation.py",
+            "scripts/replay-embodied-session.py",
+            "scripts/evaluate-embodied-session.py",
+            "scripts/run-production.py",
+            "scripts/physical_sandboxes.py",
+            "scripts/servo_assembly.py",
+            "scripts/run_transfer.py",
+            "scripts/run_heldout.py",
+            "scripts/test_heldout.py",
+            "scripts/counterfactual.py",
+            "scripts/test_counterfactual.py",
+            "scripts/uncertain_policy.py",
+            "scripts/production_event.py",
+            "scripts/run_uncertainty.py",
+            "scripts/test_uncertainty.py",
+            "scripts/information_policy.py",
+            "scripts/test_information.py",
+            "scripts/exploration_policy.py",
+            "scripts/run_exploration.py",
+            "scripts/test_exploration.py",
+            "fixtures/exploration/**",
+            "fixtures/commitment/**",
+            "fixtures/change/**",
+            "fixtures/risk/**",
+            "fixtures/e2e/**",
+            "scripts/probe_memory.py",
+            "scripts/run_e2e.py",
+            "scripts/test_e2e.py",
+            "scripts/risk_policy.py",
+            "scripts/run_risk.py",
+            "scripts/test_risk.py",
+            "scripts/change_policy.py",
+            "scripts/run_change.py",
+            "scripts/test_change.py",
+            "scripts/commit_machine.py",
+            "scripts/commit_policy.py",
+            "scripts/run_commitment.py",
+            "scripts/test_commitment.py",
+            "fixtures/information/**",
+            "fixtures/uncertainty/**",
+            "fixtures/heldout21/**",
+            "fixtures/heldout/**",
+            "scripts/test_transfer.py",
+            "scripts/team_production.py",
+            "fixtures/production/trials.json",
+            "fixtures/freight/**",
+            "fixtures/manufacturing/**",
+            "scripts/planar_travel.py",
+            "scripts/live_travel.py",
+            "fixtures/assembly/**",
+            "fixtures/mobile/**",
+            "scripts/contested.py",
+            "scripts/test_contested.py",
+            "scripts/test_live_travel.py",
+            "scripts/test_planar_travel.py",
+            "scripts/check_servo_assembly.py"
+          ]
+        },
+        "workflow_dispatch": ""
+      },
+      "concurrency": {
+        "group": "forma-construction-${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && format('pr-{0}', github.event.number) || format('run-{0}', github.run_id) }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' }}"
+      },
+      "jobs": {
+        "construction": {
+          "name": "construction",
+          "needs": [],
+          "if": "success()",
+          "os": "ubuntu-latest",
+          "matrix": {},
+          "profile": "release + MuJoCo",
+          "fixtures": "held-out construction orders",
+          "controls": "cold starts, policies, recovery and competition",
+          "cases": [
+            "Check mobile navigation against live MuJoCo geometry",
+            "Verify frozen policy, commitments and physical challenge paths",
+            "Verify reversible physical experiments and learned effects",
+            "Check one-shot decisions under changing controls",
+            "Check unannounced control changes and indistinguishable histories",
+            "Verify risk pricing and matched one-shot outcomes",
+            "Verify cold starts, cross-machine memory and native replay",
+            "Exercise public production cells with an offline test double",
+            "Prove native assembly and reject a disconnected anchor",
+            "Check unobstructed, shifted and blocked planar paths",
+            "Verify mobile deployment, rolling travel and anchor reactions",
+            "Verify competing teams against one simulated deadline"
+          ],
+          "artifacts": [
+            {
+              "if": "always()",
+              "name": "native-assembly",
+              "path": "/tmp/assembly/",
+              "retention-days": "14"
+            },
+            {
+              "if": "always()",
+              "name": "native-mobile",
+              "path": "/tmp/mobile/",
+              "retention-days": "14"
+            },
+            {
+              "if": "always()",
+              "name": "native-contest",
+              "path": "/tmp/matches/",
+              "retention-days": "14"
+            }
+          ]
+        }
+      },
+      "sha256": "925f2b60c1ef2fe82945222e5d67c7d9ce5799e64471ce99c112c1446d5fbee5"
+    },
+    ".github/workflows/demo.yml": {
+      "name": "Installed Linux demo",
+      "on": {
+        "workflow_dispatch": ""
+      },
+      "concurrency": null,
+      "jobs": {
+        "package": {
+          "name": "package",
+          "needs": [],
+          "if": "success()",
+          "os": "ubuntu-24.04",
+          "matrix": {},
+          "profile": "installed Linux",
+          "fixtures": "pinned OpenIndustries",
+          "controls": "offline install, identity, restart",
+          "cases": [
+            "pip install mujoco==4.1.0 patchelf",
+            "Check identity against the real service",
+            "npx playwright install --with-deps chromium",
+            "Test offline install, UI save and restart"
+          ],
+          "artifacts": [
+            {
+              "if": "success()",
+              "name": "forma-demo-linux-x86_64",
+              "path": "dist/forma-demo-linux-x86_64.tar.gz\nconsumer/test-results/installed-demo/\n"
+            }
+          ]
+        }
+      },
+      "sha256": "ee10324a9827332cf75a4b44b21cae3660bbb7a8bd83346ef4c0ba1042c069c8"
+    },
+    ".github/workflows/distribution.yml": {
+      "name": "Workspace distribution and MCP",
+      "on": {
+        "workflow_dispatch": "",
+        "pull_request": {
+          "paths": [
+            "python/**",
+            "scripts/package_demo.py",
+            "scripts/run-reference-projects.py",
+            "scripts/reference_recording.py",
+            "scripts/*locator*.py",
+            "scripts/*embodied*.py",
+            "scripts/p8_baseline.py",
+            "scripts/run-production.py",
+            "fixtures/production/locator/**",
+            "fixtures/grasp-gantry/**",
+            "fixtures/eco/**",
+            "docs/installed-evidence.md",
+            "scripts/workspace-step.js",
+            "scripts/check-workspace-step.py",
+            "scripts/build-browser.sh",
+            "scripts/test-execution.mjs",
+            "scripts/html/**",
+            "fixtures/indexing-cell/**",
+            "fixtures/feedback-transfer/**",
+            "fixtures/physical124/**",
+            "fixtures/factory/**",
+            "bindings/browser/**",
+            "crates/**",
+            "scripts/run-forma.py",
+            "scripts/workspace-mcp.ts",
+            "scripts/installed-distribution-test.py",
+            "scripts/forma_bootstrap.py",
+            "docs/workspace-launcher.md",
+            ".github/actions/checkout-workspace-ui/**",
+            ".github/workflows/distribution.yml"
+          ]
+        }
+      },
+      "concurrency": {
+        "group": "forma-distribution-${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && format('pr-{0}', github.event.number) || format('run-{0}', github.run_id) }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' }}"
+      },
+      "jobs": {
+        "installed": {
+          "name": "installed",
+          "needs": [],
+          "if": "success()",
+          "os": "ubuntu-24.04",
+          "matrix": {},
+          "profile": "installed workspace",
+          "fixtures": "OI, reference recording",
+          "controls": "MCP, HTML, independent playback, offline restart",
+          "cases": [
+            "Build workspace archive with native authoring and dashboard",
+            "Install, check MCP and run all three reference projects from the pinned installation",
+            "Install browser for acceptance only",
+            "Compare recorded evidence offline across cameras, frame rates and playback speeds",
+            "Compare installed native and standalone HTML physics offline",
+            "Fresh offline install, edit, save and restart"
+          ],
+          "artifacts": [
+            {
+              "if": "always()",
+              "name": "installed-reference-evidence",
+              "path": "dist/reference/",
+              "if-no-files-found": "error",
+              "retention-days": "14"
+            },
+            {
+              "if": "always()",
+              "name": "forma-workspace-linux-x86_64",
+              "path": "dist/forma-workspace-linux-x86_64.tar.gz",
+              "if-no-files-found": "warn",
+              "compression-level": "0"
+            },
+            {
+              "if": "always()",
+              "name": "installed-workspace-evidence",
+              "path": "consumer/test-results/installed-workspace/\ndist/parity/results.json\ndist/parity/transfer-results.json\ndist/parity/*-cartons.csv\ndist/parity/workcell-results.json\ndist/parity/pipeline/\ndist/parity/stream/\ndist/parity/rolling/\ndist/parity/paths/\ndist/parity/Shared-Workcell.html\ndist/parity/Truck-Dispatch.html\ndist/parity/Truck-Delivery.html\ndist/parity/Truck-Round-Trips.html\ndist/parity/round-trips-*.json\ndist/parity/delivery-*.json\ndist/parity/truck-browser.json\ndist/parity/Factory-Transfer.html\ndist/parity/factory.html\n",
+              "if-no-files-found": "warn"
+            }
+          ]
+        }
+      },
+      "sha256": "8a1e65de5f5d6450f9ac9488389e82f9d365c68c9c846d1552b0951a651239e7"
+    },
+    ".github/workflows/embodied-playback.yml": {
+      "name": "Embodied playback",
+      "on": {
+        "pull_request": {
+          "paths": [
+            ".github/workflows/embodied-playback.yml",
+            "scripts/prepare-embodied-p56.py",
+            "scripts/evaluate-embodied-session.py",
+            "scripts/report-embodied-p56.py",
+            "scripts/prepare-regulated-closure.py",
+            "evidence/embodied-p5.6/**",
+            "evidence/embodied-p5/**",
+            "evidence/embodied-p5.3/input-blobs/**",
+            "scripts/playback/**",
+            "scripts/run-embodied-p5.py",
+            "scripts/embodied_playback.py",
+            "scripts/recorded_pose.py",
+            "scripts/render-manipulation-evidence.py",
+            "scripts/export-embodied-playback.py",
+            "scripts/test-embodied-playback.py"
+          ]
+        },
+        "workflow_dispatch": ""
+      },
+      "concurrency": {
+        "group": "forma-embodied-playback-${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && format('pr-{0}', github.event.number) || format('run-{0}', github.run_id) }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' }}"
+      },
+      "jobs": {
+        "playback": {
+          "name": "playback",
+          "needs": [],
+          "if": "success()",
+          "os": "ubuntu-latest",
+          "matrix": {},
+          "profile": "browser",
+          "fixtures": "P5.6 recordings",
+          "controls": "24 trial rescore",
+          "cases": [
+            "Install the OI viewer and headless capture dependencies",
+            "Re-score 24 trials and capture the held-lift trial offline"
+          ],
+          "artifacts": [
+            {
+              "if": "success()",
+              "name": "so101-playback",
+              "path": "/tmp/playback/",
+              "if-no-files-found": "error",
+              "retention-days": "14"
+            }
+          ]
+        }
+      },
+      "sha256": "c86689f3cb8ce0d1609a36f23778f976d68fee8b795d0ab422905d3cd8a84e03"
+    },
+    ".github/workflows/execution.yml": {
+      "name": "Shared native and WASM execution",
+      "on": {
+        "push": "",
+        "pull_request": ""
+      },
+      "concurrency": {
+        "group": "forma-execution-${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && format('pr-{0}', github.event.number) || format('run-{0}', github.run_id) }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' }}"
+      },
+      "jobs": {
+        "overlap": {
+          "name": "Check execution push overlap",
+          "needs": [],
+          "if": "github.event_name == 'push' && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && github.ref_type == 'branch' && !github.ref_protected && github.ref_name != 'dev' && github.ref_name != 'main' && github.ref_name != github.event.repository.default_branch && !startsWith(github.ref_name, 'release/')",
+          "os": "ubuntu-24.04",
+          "matrix": {},
+          "profile": "read-only",
+          "fixtures": "push tree and PR merge parents",
+          "controls": "live PR job, tree and event equivalence",
+          "cases": [
+            "Identify an equivalent active PR job"
+          ],
+          "artifacts": []
+        },
+        "physics": {
+          "name": "physics",
+          "needs": [
+            "overlap"
+          ],
+          "if": "!cancelled() && (github.event_name != 'push' || github.run_attempt != '1' || vars.FORMA_CI_FULL == 'true' || needs.overlap.result != 'success' || !needs.overlap.outputs.pr_run)",
+          "os": "ubuntu-24.04",
+          "matrix": {},
+          "profile": "default, debug + MuJoCo, WASM, release",
+          "fixtures": "grasp-gantry, projects126, P5.3, Aegis",
+          "controls": "projects.json, physics.json, Cartesian wait, ignored ownership, collision, WebGL loss, forks and recovery",
+          "cases": [
+            "Audit the demonstration catalog and its coverage rules",
+            "Install pinned native engine and WASM toolchain",
+            "Build the two bindings of the same core",
+            "Save a live dwell and terminate its native owner",
+            "Round-trip a guided job through fresh offline touch browsers",
+            "Check worker handoff, material buffers and comparison chart",
+            "Compare guarded replay and restart on native and offline WASM",
+            "Run the nine historical transfer regressions and measure headless solver work",
+            "Verify physical truck loading and dispatch on native and WASM",
+            "Verify steering, receiving and partial unloads",
+            "Verify continuous return, reverse docking and physical reload",
+            "Verify scoped publication and offline scene identity",
+            "Compare selected instance motion on native and offline browser MuJoCo",
+            "Edit one CAD instance, rebind and measure slide and lid motion",
+            "Exercise session ownership through standalone Studio",
+            "Compare inherited four-bar mass and inertia on native and WASM",
+            "Verify Workbench reload limits, history and offline draft recovery",
+            "Inspect swept clearance on two assemblies with the same runtime and viewer",
+            "Check long source clocks across handoffs, pauses and speed changes",
+            "Compare all installed projects including warehouse and stock contention on native, headless WASM and live Three.js",
+            "Verify offline Studio, Workbench and live HTML through WebGL loss and recovery",
+            "Compare blocked and recovered delivery forks in installed offline HTML",
+            "Export two live HTML worlds twice and compare offline runs to native",
+            "Check offline sequence playback, clock contention and Studio export",
+            "Reopen a live workcell on the same tick across native and offline Studio",
+            "Verify explicit forks across native MuJoCo and offline Studio",
+            "Compare live inventory handoffs with uninterrupted native and Studio controls",
+            "Reconcile interrupted physical transfers across native and offline Studio",
+            "Compare native advisory operations with DOM-free Node and offline Chromium",
+            "Verify host discovery and unchanged worlds on rejection",
+            "Verify atomic inventory contention across native, headless Node and offline Studio",
+            "Verify constrained receiving, storage and dispatch across inventory hosts",
+            "Verify cut CAD geometry, inertia and offline simulation round trip",
+            "Check physical completion and collision rejection on both hosts",
+            "Check grasp feasibility and contact control on both hosts",
+            "Replay all 21 V3 closure cases on scheduler, host or input changes [if github.event_name == 'pull_request']",
+            "Check executed trajectory and release cases on both hosts [if !cancelled()]"
+          ],
+          "artifacts": [
+            {
+              "if": "success()",
+              "name": "native-dwell-handoff",
+              "path": "target/handoff/",
+              "retention-days": "7"
+            },
+            {
+              "if": "success()",
+              "name": "portable-job-roundtrip",
+              "path": "target/roundtrip/",
+              "retention-days": "7"
+            },
+            {
+              "if": "success()",
+              "name": "secondary-rendering",
+              "path": "target/secondary.json",
+              "if-no-files-found": "error"
+            },
+            {
+              "if": "always()",
+              "name": "guarded-replay",
+              "path": "target/guarded-replay/",
+              "retention-days": "7"
+            },
+            {
+              "if": "always()",
+              "name": "physical-transfer-evidence",
+              "path": "target/physical/",
+              "retention-days": "7"
+            },
+            {
+              "if": "always()",
+              "name": "physical-truck-round-trips",
+              "path": "target/truck-round-trips/",
+              "retention-days": "7"
+            },
+            {
+              "if": "always()",
+              "name": "physical-truck-delivery",
+              "path": "target/delivery/",
+              "retention-days": "7"
+            },
+            {
+              "if": "always()",
+              "name": "physical-truck-dispatch",
+              "path": "target/truck/",
+              "retention-days": "7"
+            },
+            {
+              "if": "success()",
+              "name": "instance-motion",
+              "path": "target/instance-motion.json",
+              "retention-days": "7"
+            },
+            {
+              "if": "success()",
+              "name": "instance-cad",
+              "path": "target/instance-cad/",
+              "if-no-files-found": "error",
+              "retention-days": "7"
+            },
+            {
+              "if": "always()",
+              "name": "clearance-inspection",
+              "path": "target/clearance/",
+              "if-no-files-found": "error",
+              "retention-days": "7"
+            },
+            {
+              "if": "always()",
+              "name": "renderer-independence",
+              "path": "target/projects/",
+              "if-no-files-found": "error",
+              "retention-days": "7"
+            },
+            {
+              "if": "success()",
+              "name": "delivery-branches",
+              "path": "target/delivery-branches/\ntarget/delivery-kit/\n",
+              "if-no-files-found": "error",
+              "retention-days": "7"
+            },
+            {
+              "if": "success()",
+              "name": "live-html",
+              "path": "target/live-html/",
+              "if-no-files-found": "error",
+              "retention-days": "7"
+            },
+            {
+              "if": "success()",
+              "name": "live-kit",
+              "path": "target/live-kit/",
+              "if-no-files-found": "error",
+              "retention-days": "7"
+            },
+            {
+              "if": "success()",
+              "name": "live-checkpoint",
+              "path": "target/live-checkpoint/",
+              "retention-days": "7"
+            },
+            {
+              "if": "success()",
+              "name": "live-forks",
+              "path": "target/live-forks/",
+              "if-no-files-found": "error",
+              "retention-days": "7"
+            },
+            {
+              "if": "success()",
+              "name": "live-inventory",
+              "path": "target/live-inventory/report.json\ntarget/live-inventory/*/start.forma.zip\ntarget/live-inventory/*/returned.forma.zip\ntarget/live-inventory/*/final.forma.zip\ntarget/live-inventory/*/control.forma.zip\ntarget/live-inventory/*/studio.forma.zip\ntarget/live-inventory/*/fork*.forma.zip\n",
+              "if-no-files-found": "error",
+              "retention-days": "7"
+            },
+            {
+              "if": "success()",
+              "name": "transfer-recovery",
+              "path": "target/transfer-recovery/report.json\ntarget/transfer-recovery/*/*.forma.zip\n",
+              "if-no-files-found": "error",
+              "retention-days": "7"
+            },
+            {
+              "if": "success()",
+              "name": "moisture-retention-evidence",
+              "path": "target/retention-evidence/",
+              "if-no-files-found": "error",
+              "retention-days": "14"
+            },
+            {
+              "if": "success()",
+              "name": "host-capabilities",
+              "path": "target/capabilities.json",
+              "if-no-files-found": "error"
+            },
+            {
+              "if": "success()",
+              "name": "inventory-contention",
+              "path": "target/inventory-contention.json",
+              "if-no-files-found": "error"
+            },
+            {
+              "if": "success()",
+              "name": "warehouse-transactions",
+              "path": "target/warehouse-transactions.json",
+              "if-no-files-found": "error"
+            },
+            {
+              "if": "success()",
+              "name": "cad-physics-roundtrip",
+              "path": "target/cad-roundtrip/",
+              "retention-days": "7"
+            },
+            {
+              "if": "always() && github.event_name == 'pull_request'",
+              "name": "trajectory-plans",
+              "path": "/tmp/trajectory/*-plan.json\n/tmp/trajectory/*/planner-*.json\n",
+              "retention-days": "14"
+            },
+            {
+              "if": "always() && github.event_name == 'pull_request'",
+              "name": "release-replay",
+              "path": "/tmp/release-*/",
+              "if-no-files-found": "ignore",
+              "retention-days": "14"
+            },
+            {
+              "if": "always()",
+              "name": "execution-coverage",
+              "path": "target/execution-coverage.json",
+              "if-no-files-found": "error",
+              "retention-days": "14"
+            }
+          ]
+        },
+        "offline-resume": {
+          "name": "offline-resume",
+          "needs": [
+            "physics"
+          ],
+          "if": "!cancelled() && needs.physics.result == 'success'",
+          "os": "ubuntu-24.04",
+          "matrix": {},
+          "profile": "isolated offline Chromium",
+          "fixtures": "native-dwell-handoff",
+          "controls": "no checkout or network during resume",
+          "cases": [
+            "Verify file-only resume with Chromium networking disabled"
+          ],
+          "artifacts": [
+            {
+              "if": "success()",
+              "name": "offline-resume-results",
+              "path": "handoff/resume-results.json",
+              "retention-days": "14"
+            }
+          ]
+        }
+      },
+      "sha256": "150f51900c5407e784aba2c5e0cbe52dda8095fb4364ebef06caa15452ffa5bd"
+    },
+    ".github/workflows/goose-spike.yml": {
+      "name": "Goose P0 spike",
+      "on": {
+        "pull_request": {
+          "paths": [
+            ".github/workflows/goose-spike.yml",
+            ".github/actions/native-service/**",
+            "Cargo.lock",
+            "Cargo.toml",
+            "crates/forma-core/**",
+            "crates/forma-service/src/physics/**",
+            "crates/forma-service/src/physics.rs",
+            "scripts/embodied_p8.py",
+            "scripts/p8_baseline.py",
+            "scripts/run-embodied-p8.py",
+            "scripts/run-embodied-p5.py",
+            "scripts/prepare-gantry-manipulation.py",
+            "scripts/replay-embodied-session.py",
+            "scripts/evaluate-embodied-session.py",
+            "scripts/prepare-embodied-p56.py",
+            "scripts/report-embodied-p56.py",
+            "scripts/prepare-regulated-closure.py",
+            "evidence/embodied-p5.6/**",
+            "evidence/embodied-p5/**",
+            "evidence/embodied-p5.3/input-blobs/**",
+            "spikes/goose/**",
+            "fixtures/grasp-gantry/**",
+            "evidence/embodied-p8/live/holdout/**",
+            "evidence/embodied-p5.3-v3/**",
+            "scripts/prepare-trajectory-validation.py",
+            "scripts/check-embodied-vision.py",
+            "scripts/check-agent-programs.py",
+            "scripts/validate-embodied-p57.py",
+            "scripts/check-embodied-p9.py",
+            "scripts/run-embodied-p9.py",
+            "scripts/verify-embodied-p5-feasibility.py",
+            "scripts/check-so101-startup.py",
+            "scripts/check-so101-closure.py",
+            "scripts/test-embodied-p5-budget.py"
+          ]
+        },
+        "workflow_dispatch": ""
+      },
+      "concurrency": {
+        "group": "forma-goose-spike-${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && format('pr-{0}', github.event.number) || format('run-{0}', github.run_id) }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' }}"
+      },
+      "jobs": {
+        "native": {
+          "name": "native",
+          "needs": [],
+          "if": "success()",
+          "os": "${{ matrix.os }}",
+          "matrix": {
+            "os": [
+              "ubuntu-latest",
+              "windows-latest"
+            ]
+          },
+          "profile": "Goose + Linux MuJoCo",
+          "fixtures": "P5.6, P8, P9, trajectory",
+          "controls": "budget, replanning and recovery",
+          "cases": [
+            "cargo test --locked --manifest-path spikes/goose/Cargo.toml",
+            "Replan on a real native fixture and replay the tool trace without inference [if runner.os == 'Linux']",
+            "Check P9 archived decisions, recovery and new layouts without inference [if runner.os == 'Linux']",
+            "Run P8 reference policies, independent scoring and native replay [if runner.os == 'Linux']",
+            "Exercise all recorded P5.6 planning goals through Goose without inference [if runner.os == 'Linux']",
+            "Verify scoped SO-101 images, provider payload and deterministic replay offline [if runner.os == 'Linux']"
+          ],
+          "artifacts": [
+            {
+              "if": "always() && runner.os == 'Linux'",
+              "name": "p9-offline",
+              "path": "/tmp/p9-analysis/report.json\n/tmp/p9-transfer/summary.json\n/tmp/p9-transfer/freeze.json\n/tmp/p9-transfer/*/reference.json.gz\n/tmp/p9-transfer/so101/*/reference.json.gz\n",
+              "retention-days": "14"
+            },
+            {
+              "if": "always() && runner.os == 'Linux'",
+              "name": "p8-scripted-reference",
+              "path": "/tmp/p8/",
+              "retention-days": "14"
+            },
+            {
+              "if": "always() && runner.os == 'Linux'",
+              "name": "goose-planning-replay",
+              "path": "/tmp/vision/\n/tmp/plan-session.json\n/tmp/plan-replay.json\n/tmp/p57/summary.json\n/tmp/p57/context.json\n/tmp/p57/traces/*.json\n",
+              "retention-days": "14"
+            }
+          ]
+        }
+      },
+      "sha256": "3e1d27fbacef642318cef13ae77b19933a578aac5ccbe82aa55bbb0f3a625037"
+    },
+    ".github/workflows/independent-workcell.yml": {
+      "name": "Independent workcell",
+      "on": {
+        "workflow_dispatch": "",
+        "push": {
+          "branches": [
+            "dev",
+            "main"
+          ]
+        },
+        "pull_request": {
+          "paths": [
+            ".github/workflows/independent-workcell.yml",
+            "Cargo.*",
+            "crates/**",
+            "bindings/**",
+            "fixtures/**",
+            "scripts/**"
+          ]
+        }
+      },
+      "concurrency": {
+        "group": "forma-independent-workcell-${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && format('pr-{0}', github.event.number) || format('run-{0}', github.run_id) }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' }}"
+      },
+      "jobs": {
+        "kit": {
+          "name": "kit",
+          "needs": [],
+          "if": "success()",
+          "os": "ubuntu-24.04",
+          "matrix": {},
+          "profile": "WASM + Studio",
+          "fixtures": "workcell package",
+          "controls": "revision binding",
+          "cases": [
+            "Build the shared Studio and browser kit"
+          ],
+          "artifacts": [
+            {
+              "if": "success()",
+              "name": "workcell-common",
+              "path": "common.zip",
+              "compression-level": "0",
+              "retention-days": "14"
+            }
+          ]
+        },
+        "native": {
+          "name": "native",
+          "needs": [],
+          "if": "success()",
+          "os": "${{ matrix.os }}",
+          "matrix": {
+            "os": [
+              "ubuntu-24.04",
+              "windows-latest"
+            ]
+          },
+          "profile": "release + MuJoCo",
+          "fixtures": "workcell service",
+          "controls": "platform engine linkage",
+          "cases": [
+            "python -m pip install --no-deps mujoco-core==4.1.0",
+            "Locate the pinned engine",
+            "ln -s \"$ENGINE/libmujoco.so.4.1.0\" \"$RUNNER_TEMP/libmujoco.so\" [if runner.os == 'Linux']",
+            "Link MSVC against the packaged DLL exports [if runner.os == 'Windows']",
+            "Build and package headless physics"
+          ],
+          "artifacts": [
+            {
+              "if": "success()",
+              "name": "workcell-${{ runner.os }}",
+              "path": "native.zip",
+              "compression-level": "0",
+              "retention-days": "14"
+            }
+          ]
+        },
+        "installed": {
+          "name": "installed",
+          "needs": [
+            "kit",
+            "native"
+          ],
+          "if": "success()",
+          "os": "${{ matrix.os }}",
+          "matrix": {
+            "os": [
+              "ubuntu-24.04",
+              "windows-latest"
+            ]
+          },
+          "profile": "clean native + offline",
+          "fixtures": "common and native packages",
+          "controls": "no Git checkout, boundary states",
+          "cases": [
+            "Provision the browser test driver",
+            "python -m playwright install --with-deps chromium [if runner.os == 'Linux']",
+            "python -m playwright install chromium [if runner.os == 'Windows']",
+            "Exercise both packages in a fresh directory"
+          ],
+          "artifacts": [
+            {
+              "if": "always()",
+              "name": "checkpoints-${{ runner.os }}",
+              "path": "results/handoff/*/native.forma.zip\nresults/handoff/*/studio.forma.zip\nresults/controls/*/run.json\n",
+              "if-no-files-found": "warn",
+              "retention-days": "7"
+            },
+            {
+              "if": "success()",
+              "name": "measured-${{ runner.os }}",
+              "path": "results/report.json",
+              "if-no-files-found": "error",
+              "retention-days": "14"
+            }
+          ]
+        },
+        "parity": {
+          "name": "parity",
+          "needs": [
+            "installed"
+          ],
+          "if": "success()",
+          "os": "ubuntu-24.04",
+          "matrix": {},
+          "profile": "cross-platform",
+          "fixtures": "Linux and Windows measurements",
+          "controls": "compare checkpoints and results",
+          "cases": [
+            "python -I -m zipfile -e common.zip kit"
+          ],
+          "artifacts": []
+        }
+      },
+      "sha256": "6bd8dba23765716ae48f677f87ab2820f3b64a84225f3457b900b859693225a8"
+    },
+    ".github/workflows/live-goose-reasoning.yml": {
+      "name": "Live Goose embodied reasoning",
+      "on": {
+        "workflow_dispatch": {
+          "inputs": {
+            "model": {
+              "description": "OpenAI tool-capable model available to the configured API key",
+              "required": "true",
+              "type": "string"
+            }
+          }
+        }
+      },
+      "concurrency": null,
+      "jobs": {
+        "live": {
+          "name": "live",
+          "needs": [],
+          "if": "success()",
+          "os": "ubuntu-latest",
+          "matrix": {},
+          "profile": "live model + physics",
+          "fixtures": "Goose scenarios",
+          "controls": "real tool loop and measured evidence",
+          "cases": [
+            "Build pinned physical runtime",
+            "Generate actual simulation observations",
+            "Live model tool loop and independent scoring",
+            "Live agent-selected physical execution"
+          ],
+          "artifacts": [
+            {
+              "if": "always()",
+              "name": "embodied-reasoning-evidence",
+              "path": "evidence/"
+            }
+          ]
+        }
+      },
+      "sha256": "999aee917d190176cc59a770cde83485d1fb7a69c8c19d93a80af3249d49f1d0"
+    },
+    ".github/workflows/locator-tooling.yml": {
+      "name": "Locator tooling",
+      "on": {
+        "pull_request": {
+          "paths": [
+            ".github/workflows/locator-tooling.yml",
+            ".github/actions/native-service/**",
+            "Cargo.lock",
+            "Cargo.toml",
+            "crates/forma-core/**",
+            "crates/forma-service/src/physics/**",
+            "crates/forma-service/src/physics.rs",
+            "scripts/embodied_p8.py",
+            "scripts/p8_baseline.py",
+            "scripts/run-embodied-p8.py",
+            "scripts/run-embodied-p5.py",
+            "scripts/prepare-gantry-manipulation.py",
+            "scripts/replay-embodied-session.py",
+            "scripts/evaluate-embodied-session.py",
+            "scripts/run-production.py",
+            "fixtures/production/locator/**",
+            "scripts/assemble-locator.py",
+            "scripts/bridge_tooling.py",
+            "scripts/check-bridge.py",
+            "scripts/verify-locator.py",
+            "scripts/check-locator-evidence.py",
+            "scripts/register-locator.py",
+            "scripts/produce-spacers.py",
+            "scripts/check-spacer-cell.py",
+            "scripts/compare-locator.py",
+            "scripts/spacer-handoff.py",
+            "scripts/portability/live_checkpoint.py",
+            "scripts/build-studio.sh",
+            "scripts/build-browser.sh",
+            "crates/forma-wasm/**",
+            "bindings/browser/**",
+            "bindings/studio/**"
+          ]
+        },
+        "workflow_dispatch": ""
+      },
+      "concurrency": {
+        "group": "forma-locator-tooling-${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && format('pr-{0}', github.event.number) || format('run-{0}', github.run_id) }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' }}"
+      },
+      "jobs": {
+        "tooling": {
+          "name": "tooling",
+          "needs": [],
+          "if": "success()",
+          "os": "ubuntu-latest",
+          "matrix": {},
+          "profile": "release + MuJoCo",
+          "fixtures": "production locator and bridge",
+          "controls": "jam, absent tools and proof load",
+          "cases": [
+            "Feed, form, gauge and eject inventory through a recoverable jam",
+            "Assemble and replay the unverified twin-stop locator",
+            "Check release, alignment and the missing-stop control in Rust",
+            "Register the verified locator and check exclusive reservations",
+            "Verify the longer locator and reproduce two spacer alignments",
+            "Compare present, removed and restored stops with native replay",
+            "Assemble and proof-load a second fixture on measured spacer supports"
+          ],
+          "artifacts": [
+            {
+              "if": "always()",
+              "name": "spacer-cell-traces",
+              "path": "/tmp/spacer-cell/",
+              "retention-days": "14"
+            },
+            {
+              "if": "always()",
+              "name": "golden-epic-locator-assembly",
+              "path": "/tmp/locator/",
+              "retention-days": "14"
+            },
+            {
+              "if": "always()",
+              "name": "golden-epic-locator-load",
+              "path": "/tmp/locator-load/",
+              "retention-days": "14"
+            },
+            {
+              "if": "always()",
+              "name": "golden-epic-locator-registration",
+              "path": "/tmp/locator-registration/",
+              "retention-days": "14"
+            },
+            {
+              "if": "always()",
+              "name": "golden-epic-spacer-batch",
+              "path": "/tmp/spacers/",
+              "retention-days": "14"
+            },
+            {
+              "if": "always()",
+              "name": "golden-epic-locator-comparison",
+              "path": "/tmp/locator-comparison/",
+              "retention-days": "14"
+            },
+            {
+              "if": "always()",
+              "name": "golden-epic-bridge",
+              "path": "/tmp/bridge/",
+              "retention-days": "14"
+            }
+          ]
+        },
+        "spacer-handoff": {
+          "name": "spacer-handoff",
+          "needs": [
+            "tooling"
+          ],
+          "if": "success()",
+          "os": "ubuntu-latest",
+          "matrix": {},
+          "profile": "release + offline Studio",
+          "fixtures": "spacer batch and locator comparison",
+          "controls": "spent blanks after reopen",
+          "cases": [
+            "Build standard offline Studio",
+            "Reject fresh-ID pulls of spent blanks after reopen and compare all three controls"
+          ],
+          "artifacts": [
+            {
+              "if": "always()",
+              "name": "spacer-live-checkpoints",
+              "path": "/tmp/spacer-handoff/",
+              "retention-days": "14"
+            }
+          ]
+        }
+      },
+      "sha256": "6fe599aa8f474a8bdc48cf9d1586b50304ddd9cf6c23cd4289e0bc1b876212fb"
+    },
+    ".github/workflows/material-exchange.yml": {
+      "name": "Shared material exchange",
+      "on": {
+        "pull_request": {
+          "paths": [
+            ".github/workflows/material-exchange.yml",
+            ".github/actions/native-service/**",
+            "Cargo.lock",
+            "Cargo.toml",
+            "crates/forma-core/**",
+            "crates/forma-service/src/physics/**",
+            "crates/forma-service/src/physics.rs",
+            "scripts/embodied_p8.py",
+            "scripts/p8_baseline.py",
+            "scripts/run-embodied-p8.py",
+            "scripts/run-embodied-p5.py",
+            "scripts/prepare-gantry-manipulation.py",
+            "scripts/replay-embodied-session.py",
+            "scripts/evaluate-embodied-session.py",
+            "scripts/run-production.py",
+            "scripts/physical_sandboxes.py",
+            "scripts/servo_assembly.py",
+            "scripts/planar_travel.py",
+            "scripts/live_travel.py",
+            "fixtures/teams/**",
+            "scripts/*material_exchange.py",
+            "scripts/continuous_exchange.py",
+            "scripts/team_observation.py",
+            "scripts/team_policy.py",
+            "scripts/test_team_policy.py",
+            "scripts/team_llm.py",
+            "scripts/team_plans.py",
+            "scripts/team_objectives.py",
+            "scripts/team_production.py",
+            "scripts/test_team_production.py",
+            "scripts/test_team_llm.py",
+            "scripts/run_team_llm.py"
+          ]
+        },
+        "workflow_dispatch": ""
+      },
+      "concurrency": {
+        "group": "forma-material-exchange-${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && format('pr-{0}', github.event.number) || format('run-{0}', github.run_id) }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' }}"
+      },
+      "jobs": {
+        "build": {
+          "name": "build",
+          "needs": [],
+          "if": "success()",
+          "os": "ubuntu-latest",
+          "matrix": {},
+          "profile": "release + MuJoCo",
+          "fixtures": "teams",
+          "controls": "policy, LLM and production tests",
+          "cases": [
+            "python scripts/test_material_exchange.py",
+            "python scripts/test_team_policy.py",
+            "python scripts/test_team_llm.py",
+            "python scripts/test_team_production.py",
+            "Bundle the service and its pinned shared library"
+          ],
+          "artifacts": [
+            {
+              "if": "success()",
+              "name": "exchange-runtime",
+              "path": "/tmp/exchange-runtime/",
+              "retention-days": "1"
+            }
+          ]
+        },
+        "exchange": {
+          "name": "exchange",
+          "needs": [
+            "build"
+          ],
+          "if": "success()",
+          "os": "ubuntu-latest",
+          "matrix": {
+            "scenario": [
+              "default",
+              "split",
+              "short",
+              "broken"
+            ],
+            "include": [
+              {
+                "scenario": "live",
+                "options": "--continuous"
+              },
+              {
+                "scenario": "limited",
+                "options": "--continuous"
+              },
+              {
+                "scenario": "narrow",
+                "options": "--continuous"
+              },
+              {
+                "scenario": "stall",
+                "options": "--continuous"
+              },
+              {
+                "scenario": "fault",
+                "options": "--continuous"
+              },
+              {
+                "scenario": "adaptive",
+                "options": "--private"
+              },
+              {
+                "scenario": "offset",
+                "options": "--private"
+              },
+              {
+                "scenario": "sighted",
+                "options": "--private"
+              },
+              {
+                "scenario": "blind",
+                "options": "--private"
+              }
+            ]
+          },
+          "profile": "native release",
+          "fixtures": "teams and exchange-runtime",
+          "controls": "13 scenarios including broken, blind and stalled",
+          "cases": [
+            "chmod +x /tmp/exchange-runtime/forma-service",
+            "python scripts/check_material_exchange.py /tmp/exchange-runtime/forma-service fixtures/teams /tmp/exchange ${{ matrix.options }} --case ${{ matrix.scenario }}"
+          ],
+          "artifacts": [
+            {
+              "if": "always()",
+              "name": "material-${{ matrix.scenario }}",
+              "path": "/tmp/exchange/",
+              "retention-days": "7"
+            }
+          ]
+        }
+      },
+      "sha256": "d862f1088e11719fdb0d80c25a764a821d53a1448325321515c816bc7e9fa731"
+    },
+    ".github/workflows/openforma-adapter.yml": {
+      "name": "Installed OpenForma adapter",
+      "on": {
+        "push": "",
+        "pull_request": ""
+      },
+      "concurrency": {
+        "group": "forma-openforma-adapter-${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && format('pr-{0}', github.event.number) || format('run-{0}', github.run_id) }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' }}"
+      },
+      "jobs": {
+        "overlap": {
+          "name": "Check openforma-adapter push overlap",
+          "needs": [],
+          "if": "github.event_name == 'push' && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && github.ref_type == 'branch' && !github.ref_protected && github.ref_name != 'dev' && github.ref_name != 'main' && github.ref_name != github.event.repository.default_branch && !startsWith(github.ref_name, 'release/')",
+          "os": "ubuntu-24.04",
+          "matrix": {},
+          "profile": "read-only",
+          "fixtures": "push tree and PR merge parents",
+          "controls": "live PR job, tree and event equivalence",
+          "cases": [
+            "Identify an equivalent active PR job"
+          ],
+          "artifacts": []
+        },
+        "authoring": {
+          "name": "authoring",
+          "needs": [
+            "overlap"
+          ],
+          "if": "!cancelled() && (github.event_name != 'push' || github.run_attempt != '1' || vars.FORMA_CI_FULL == 'true' || needs.overlap.result != 'success' || !needs.overlap.outputs.pr_run)",
+          "os": "ubuntu-24.04",
+          "matrix": {},
+          "profile": "compat-tests + Python 3.12",
+          "fixtures": "pinned OpenForma and OI, guided, 5108",
+          "controls": "installed legacy HTTP and browser acceptance",
+          "cases": [
+            "Install pinned OpenForma API and client (no OpenForma checkout)",
+            "cargo build --locked --features forma-service/compat-tests",
+            "Exercise real installed authoring and all HTTP regressions",
+            "Check out pinned OI consumer for cross-repository browser acceptance",
+            "Install OI browser dependencies",
+            "Test real generate-edit-observe and layout editor in OI"
+          ],
+          "artifacts": [
+            {
+              "if": "always()",
+              "name": "oi-runtime-and-authoring-evidence",
+              "path": "oi-consumer/test-results/rust-authoring\noi-consumer/test-results/rust-runtime\noi-consumer/test-results/rust-articulated\n",
+              "if-no-files-found": "warn"
+            }
+          ]
+        }
+      },
+      "sha256": "854016e5d9e1c592b4f51eeb8606649f969db68693373986fb51822083bf4fdf"
+    },
+    ".github/workflows/production-sandboxes.yml": {
+      "name": "Production sandboxes",
+      "on": {
+        "pull_request": {
+          "paths": [
+            ".github/workflows/production-sandboxes.yml",
+            ".github/actions/native-service/**",
+            "Cargo.lock",
+            "Cargo.toml",
+            "crates/forma-core/**",
+            "crates/forma-service/src/physics/**",
+            "crates/forma-service/src/physics.rs",
+            "scripts/embodied_p8.py",
+            "scripts/p8_baseline.py",
+            "scripts/run-embodied-p8.py",
+            "scripts/run-embodied-p5.py",
+            "scripts/prepare-gantry-manipulation.py",
+            "scripts/replay-embodied-session.py",
+            "scripts/evaluate-embodied-session.py",
+            "scripts/run-production.py",
+            "fixtures/production/*.json",
+            "scripts/physical_sandboxes.py",
+            "scripts/test_physical_sandboxes.py"
+          ]
+        },
+        "workflow_dispatch": ""
+      },
+      "concurrency": {
+        "group": "forma-production-sandboxes-${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && format('pr-{0}', github.event.number) || format('run-{0}', github.run_id) }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' }}"
+      },
+      "jobs": {
+        "production": {
+          "name": "production",
+          "needs": [],
+          "if": "success()",
+          "os": "ubuntu-latest",
+          "matrix": {},
+          "profile": "release + MuJoCo",
+          "fixtures": "production orders",
+          "controls": "opaque orders in fresh processes",
+          "cases": [
+            "Run three opaque orders in fresh native sessions and verify replay",
+            "Assemble and verify the P10 modular weight without inference"
+          ],
+          "artifacts": [
+            {
+              "if": "always()",
+              "name": "sandbox-physical-traces",
+              "path": "/tmp/forma-p1/",
+              "retention-days": "14"
+            },
+            {
+              "if": "always()",
+              "name": "p10-modular-weight",
+              "path": "/tmp/p10/",
+              "retention-days": "14"
+            }
+          ]
+        }
+      },
+      "sha256": "135f43e285bad80aca99866e8cbb28a8910500d6207d4bc62ee4d56cd1969b52"
+    },
+    ".github/workflows/release-wheel.yml": {
+      "name": "Standalone workspace acceptance",
+      "on": {
+        "workflow_dispatch": "",
+        "pull_request": {
+          "paths": [
+            "python/**",
+            "crates/forma-service/src/physics/asset_slide.rs",
+            "crates/forma-service/src/http/artifacts.rs",
+            "crates/forma-service/src/http/native.rs",
+            "crates/forma-core/src/workbench/solid_asset.rs",
+            "tests/test_native_authoring.py",
+            "fixtures/cad175/cases.json",
+            "fixtures/projects126/**",
+            "fixtures/production/*.json",
+            "scripts/package_demo.py",
+            "scripts/build-browser.sh",
+            "scripts/portability/**",
+            "scripts/ci/projects.py",
+            "scripts/ci/projects.json",
+            "scripts/html/verify_delivery_branches.py",
+            "scripts/html/delivery_branch_fixture.py",
+            "bindings/browser/**",
+            "bindings/studio/**",
+            "crates/forma-core/src/html.rs",
+            "crates/forma-core/src/html/**",
+            "crates/forma-core/src/live_viewer.html",
+            "crates/forma-core/src/**/live_checkpoint.rs",
+            "crates/forma-core/src/study.rs",
+            "crates/forma-core/src/eco/**",
+            "crates/forma-core/src/locator.rs",
+            "crates/forma-core/src/locator/**",
+            "crates/forma-core/src/physics.rs",
+            "crates/forma-core/src/physics/**",
+            "crates/forma-core/src/execution.rs",
+            "crates/forma-core/src/production.rs",
+            "crates/forma-core/src/execution/production.rs",
+            "crates/forma-core/src/execution/production/**",
+            "crates/forma-core/src/execution/batch.rs",
+            "crates/forma-core/src/execution/assembly.rs",
+            "crates/forma-core/src/execution/assembly/**",
+            "crates/forma-core/src/execution/assay.rs",
+            "crates/forma-core/src/execution/assay/**",
+            "crates/forma-core/src/execution/routing.rs",
+            "crates/forma-core/src/execution/routing/**",
+            "crates/forma-core/src/factory/inventory.rs",
+            "crates/forma-core/src/execution/sequence.rs",
+            "crates/forma-core/src/execution/process.rs",
+            "crates/forma-core/src/execution/process/**",
+            "crates/forma-core/src/lifecycle.rs",
+            "crates/forma-core/src/lifecycle/**",
+            "crates/forma-core/src/execution/program.rs",
+            "crates/forma-core/src/execution/instance.rs",
+            "crates/forma-core/src/execution/transfer.rs",
+            "crates/forma-core/src/execution/live*.rs",
+            "crates/forma-core/src/execution/live/**",
+            "crates/forma-service/src/physics.rs",
+            "crates/forma-service/src/physics/live*.rs",
+            "crates/forma-service/src/physics/live_html/**",
+            "crates/forma-wasm/src/live.rs",
+            "crates/forma-service/src/physics/benchmark.rs",
+            "crates/forma-service/src/physics/portable.rs",
+            "scripts/stage_release.py",
+            "Cargo.toml",
+            "scripts/workspace-step.js",
+            "scripts/check-client-wheels.py",
+            "scripts/run-forma.py",
+            "scripts/workspace-mcp.ts",
+            "scripts/installed-distribution-test.py",
+            "scripts/forma_bootstrap.py",
+            "docs/workspace-launcher.md",
+            ".github/actions/checkout-workspace-ui/**",
+            ".github/workflows/release-wheel.yml"
+          ]
+        }
+      },
+      "concurrency": {
+        "group": "forma-release-wheel-${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && format('pr-{0}', github.event.number) || format('run-{0}', github.run_id) }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' }}"
+      },
+      "jobs": {
+        "installed": {
+          "name": "installed",
+          "needs": [],
+          "if": "success()",
+          "os": "${{ matrix.os }}",
+          "matrix": {
+            "include": [
+              {
+                "os": "ubuntu-24.04",
+                "platform": "linux-x86_64"
+              },
+              {
+                "os": "windows-latest",
+                "platform": "windows-x86_64"
+              }
+            ]
+          },
+          "profile": "native archive + WASM",
+          "fixtures": "pinned OI workspace",
+          "controls": "exact fixture bytes and platform ABI",
+          "cases": [
+            "Preserve exact fixture bytes [if runner.os == 'Windows']",
+            "python -m pip install mujoco==4.1.0",
+            "python -m pip install patchelf [if runner.os == 'Linux']",
+            "Build an MSVC import library from the exact packaged DLL [if runner.os == 'Windows']",
+            "cargo install wasm-bindgen-cli --version 0.2.108 --locked",
+            "Package the native workspace"
+          ],
+          "artifacts": [
+            {
+              "if": "success()",
+              "name": "standalone-${{ matrix.platform }}",
+              "path": "dist/*.tar.gz",
+              "compression-level": "0"
+            }
+          ]
+        },
+        "projects": {
+          "name": "projects",
+          "needs": [
+            "installed"
+          ],
+          "if": "success()",
+          "os": "ubuntu-24.04",
+          "matrix": {
+            "group": [
+              "lab",
+              "logistics",
+              "microquad",
+              "mill",
+              "production",
+              "routing"
+            ]
+          },
+          "profile": "installed Linux + offline WASM",
+          "fixtures": "standalone-linux-x86_64, projects126, production",
+          "controls": "native and browser trials by project group, checkpoint and seed evidence",
+          "cases": [
+            "python -m pip install playwright",
+            "Run installed native and offline WASM project trials"
+          ],
+          "artifacts": [
+            {
+              "if": "always()",
+              "name": "projects-${{ matrix.group }}",
+              "path": "dist/html/projects/",
+              "if-no-files-found": "error",
+              "retention-days": "3",
+              "overwrite": "true"
+            }
+          ]
+        },
+        "clean": {
+          "name": "clean",
+          "needs": [
+            "installed",
+            "projects"
+          ],
+          "if": "success()",
+          "os": "${{ matrix.os }}",
+          "matrix": {
+            "include": [
+              {
+                "os": "ubuntu-24.04",
+                "platform": "linux-x86_64"
+              },
+              {
+                "os": "windows-latest",
+                "platform": "windows-x86_64"
+              }
+            ]
+          },
+          "profile": "installed archive",
+          "fixtures": "workspace package and HTML kits",
+          "controls": "Linux projects.json, MCP, offline restart, publication and replay clock",
+          "cases": [
+            "Install the offline HTML test driver [if runner.os == 'Linux']",
+            "Verify matrix coverage and negative controls [if runner.os == 'Linux']",
+            "Verify two hours of source timestamps with the bundled replay clock [if runner.os == 'Linux']",
+            "Verify offline install, plate publication, simulation, MCP and HTML kits",
+            "Summarize native and offline WASM measurements [if runner.os == 'Linux']",
+            "Check installed project outcomes and negative controls [if runner.os == 'Linux']",
+            "Stage versioned downloads after clean acceptance"
+          ],
+          "artifacts": [
+            {
+              "if": "always()",
+              "name": "offline-html-${{ matrix.platform }}",
+              "path": "dist/html/",
+              "if-no-files-found": "error",
+              "retention-days": "14"
+            },
+            {
+              "if": "always()",
+              "name": "asset-slide-${{ matrix.platform }}",
+              "path": "dist/*.asset-slide.json",
+              "if-no-files-found": "error"
+            },
+            {
+              "if": "success()",
+              "name": "release-${{ matrix.platform }}",
+              "path": "dist/*.tar.gz\ndist/workspace*.json\ndist/*.whl\n",
+              "if-no-files-found": "error",
+              "compression-level": "0"
+            }
+          ]
+        }
+      },
+      "sha256": "71f8bd8ba937beff2296aef67c60675063ef7d1e1c752bc94f6a9f101b373b26"
+    },
+    ".github/workflows/step-assemblies.yml": {
+      "name": "Offline STEP assembly import",
+      "on": {
+        "workflow_dispatch": "",
+        "pull_request": {
+          "branches": [
+            "dev",
+            "main"
+          ],
+          "paths": [
+            ".github/workflows/step-assemblies.yml",
+            "crates/forma-core/examples/sheet_exchange.rs",
+            "crates/forma-core/examples/verify_studio_parts.rs",
+            "crates/forma-core/src/guided/cad/constraints.rs",
+            "crates/forma-core/src/guided/cad/constraints/**",
+            "crates/forma-core/src/guided/studio/prompt.rs",
+            "crates/forma-core/src/workbench/solver.rs",
+            "crates/forma-core/src/workbench/solver/**",
+            "fixtures/assembly180/**",
+            "scripts/verify-guided-placement.py",
+            "crates/forma-core/src/guided/cad/step.rs",
+            "crates/forma-core/src/guided/cad/step/**",
+            "crates/forma-core/src/workbench/mod.rs",
+            "crates/forma-core/src/workbench/kernel/region.rs",
+            "crates/forma-core/src/workbench/kernel/read.rs",
+            "crates/forma-core/src/workbench/kernel/read/**",
+            "crates/forma-core/src/workbench/spline.rs",
+            "crates/forma-core/src/workbench/spline/**",
+            "crates/forma-wasm/src/lib.rs",
+            "fixtures/surface177/occt/**",
+            "scripts/verify-clean-step.py",
+            "scripts/step_browser.py",
+            "bindings/studio/workbench/index.js",
+            "bindings/studio/workbench/layout.html",
+            "fixtures/step179/**",
+            "scripts/verify-kernel.py"
+          ]
+        }
+      },
+      "concurrency": {
+        "group": "forma-step-assemblies-${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && format('pr-{0}', github.event.number) || format('run-{0}', github.run_id) }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' }}"
+      },
+      "jobs": {
+        "nested": {
+          "name": "nested",
+          "needs": [],
+          "if": "success()",
+          "os": "ubuntu-24.04",
+          "matrix": {},
+          "profile": "native + Workbench + OCP",
+          "fixtures": "STEP assemblies",
+          "controls": "clean importer before independent reader",
+          "cases": [
+            "Run the native importer and build standalone Studio before installing the reference kernel",
+            "Exercise standalone Studio without CAD packages",
+            "Run the full kernel regression with the independent comparison reader [if !cancelled() && steps.clean.outcome != 'skipped']"
+          ],
+          "artifacts": [
+            {
+              "if": "always()",
+              "name": "step179",
+              "path": "target/step-clean/\ntarget/guided/*.json\ntarget/joints/\ntarget/step179/\n"
+            }
+          ]
+        }
+      },
+      "sha256": "7710a6c88917e634d9d0488c4df08c70d072708f84ae27c9559be7f716ba1dee"
+    },
+    ".github/workflows/sync-dev-after-release.yml": {
+      "name": "Sync dev after release",
+      "on": {
+        "release": {
+          "types": [
+            "published"
+          ]
+        },
+        "workflow_dispatch": ""
+      },
+      "concurrency": {
+        "group": "sync-dev-after-release",
+        "cancel-in-progress": "false"
+      },
+      "jobs": {
+        "sync": {
+          "name": "sync",
+          "needs": [],
+          "if": "github.event_name == 'release' || github.ref == 'refs/heads/main'",
+          "os": "ubuntu-latest",
+          "matrix": {},
+          "profile": "release automation",
+          "fixtures": "main and dev refs",
+          "controls": "fast-forward or request merge",
+          "cases": [
+            "Fast-forward dev or request a merge from main"
+          ],
+          "artifacts": []
+        }
+      },
+      "sha256": "577a1139d648889e3f032a837833ba811f7df3c51c4277a79148bc96ee7512bc"
+    },
+    ".github/workflows/workspace.yml": {
+      "name": "Installed persistent workspace",
+      "on": {
+        "workflow_dispatch": "",
+        "pull_request": {
+          "paths": [
+            "python/**",
+            "scripts/package_demo.py",
+            "scripts/workspace-step.js",
+            "scripts/run-forma.py",
+            "scripts/forma_bootstrap.py",
+            "docs/workspace-launcher.md",
+            ".github/actions/checkout-workspace-ui/**",
+            ".github/workflows/workspace.yml"
+          ]
+        }
+      },
+      "concurrency": {
+        "group": "forma-workspace-${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && format('pr-{0}', github.event.number) || format('run-{0}', github.run_id) }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' }}"
+      },
+      "jobs": {
+        "installed": {
+          "name": "installed",
+          "needs": [],
+          "if": "success()",
+          "os": "ubuntu-24.04",
+          "matrix": {},
+          "profile": "installed workspace",
+          "fixtures": "pinned OI workspace",
+          "controls": "offline edit, save and restart",
+          "cases": [
+            "Build workspace archive with native authoring and dashboard",
+            "Install browser for acceptance only",
+            "Fresh offline install, edit, save and restart"
+          ],
+          "artifacts": [
+            {
+              "if": "always()",
+              "name": "forma-workspace-linux-x86_64",
+              "path": "dist/forma-workspace-linux-x86_64.tar.gz",
+              "if-no-files-found": "warn",
+              "compression-level": "0"
+            },
+            {
+              "if": "always()",
+              "name": "installed-workspace-evidence",
+              "path": "consumer/test-results/installed-workspace/",
+              "if-no-files-found": "warn"
+            }
+          ]
+        }
+      },
+      "sha256": "efc830b512309ad9f209f2558ebe8d91ade3ca571ff0c22a0224feb99fbc212b"
+    }
+  }
+}
