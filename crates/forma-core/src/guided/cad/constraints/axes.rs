@@ -13,6 +13,12 @@ pub(crate) struct Axis {
 }
 
 impl Axis {
+    /// A centered rotary stage sweeps both sides of the axis. Apply the
+    /// builder's length tolerance once to the full support width.
+    pub(crate) fn rotary_fits(radius_mm: f64, support_width_mm: f64, tolerance_mm: f64) -> bool {
+        2. * radius_mm <= support_width_mm + tolerance_mm
+    }
+
     pub(crate) fn workbench(index: usize, limit: f64, contact: f64) -> Self {
         let (name, direction) = [("x", "1 0 0"), ("y", "0 1 0"), ("yaw", "0 0 1")][index];
         Self {
@@ -97,12 +103,11 @@ impl Assembly {
             let [w, h, _] = child.dims;
             let [pw, ph, _] = parent.dims;
             let limit = if i == 3 {
-                if child
+                let radius = child
                     .curved
                     .as_ref()
-                    .map_or(w.hypot(h), |p| p.swept_radius())
-                    > pw.min(ph) + EPS
-                {
+                    .map_or_else(|| 0.5 * w.hypot(h), |p| p.swept_radius());
+                if !Axis::rotary_fits(radius, pw.min(ph), EPS) {
                     return Err("Rotary swept diameter exceeds supporting face".into());
                 }
                 100.
