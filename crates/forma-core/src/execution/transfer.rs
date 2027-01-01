@@ -43,6 +43,9 @@ enum Request {
 pub(super) struct Transfer {
     spec: Spec,
     source: [f64; 3],
+    driver_x: String,
+    payload_x: String,
+    support_x: String,
     drive: String,
     support: String,
     driven: bool,
@@ -69,6 +72,12 @@ pub(super) fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
 
 fn reject(code: &str) -> Error {
     Error::new(code, "live_transfer", "Transfer reconciliation rejected")
+}
+
+/// Body pairs depend on both the geometry report and its body mapping.
+pub(super) fn complete_body_contacts(f: &Feedback) -> bool {
+    observed(f, "contact_pairs_complete") == Some(1.)
+        && observed(f, "body_contact_pairs_complete") == Some(1.)
 }
 
 impl Transfer {
@@ -107,8 +116,11 @@ impl Transfer {
             "action":{"kind":"reserve","lot":spec.lot,"amount":inv.state["lots"][&spec.lot]}}});
         inv.request(&reserve.to_string(), 0)?;
         Ok(Self {
+            payload_x: format!("body:{}:x_mm", spec.payload),
+            support_x: format!("body:{}:x_mm", spec.support),
             spec,
             source,
+            driver_x: format!("body:{driver}:x_mm"),
             drive,
             support,
             driven: false,
@@ -131,10 +143,15 @@ impl Transfer {
     pub(super) fn sample(&mut self, f: &Feedback) {
         let s = &self.spec;
         let force = observed(f, &self.drive);
-        self.driven |= force.is_some_and(|n| n > 0.);
+        // An explicit force survives sparse lookup even on a partial frame.
+        // Require the same participant markers as an omitted body pair.
+        let complete = complete_body_contacts(f)
+            && observed(f, &self.driver_x).is_some()
+            && observed(f, &self.payload_x).is_some();
+        self.driven |= complete && force.is_some_and(|n| n > 0.);
         let speed = |name: &str| observed(f, &format!("body:{}:{name}", s.payload));
-        let stable = observed(f, "body_contact_pairs_complete") == Some(1.)
-            && observed(f, "contact_pairs_complete") == Some(1.)
+        let stable = complete
+            && observed(f, &self.support_x).is_some()
             && force == Some(0.)
             && observed(f, &self.support).is_some_and(|n| n >= s.minimum_support_n)
             && speed("linear_speed_m_s").is_some_and(|v| v.abs() <= 0.001)

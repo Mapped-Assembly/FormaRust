@@ -416,6 +416,20 @@ motion boundary, submit the current tick and inventory revision.
 {"reconcile":{"operation":"resolve","transfer":"pull-1","owner":"west","expected_revision":1,"tick":878}}
 ```
 
+A push requires positive force on the bound driver and payload pair in a
+single complete sample. Both bodies must be known and both
+`contact_pairs_complete` and `body_contact_pairs_complete` must equal 1.
+Even an unrelated unresolved contact that clears a flag disqualifies that
+sample. Missing flags or participants do not establish contact. An omitted
+known pair means zero only in a complete report. A partial report neither
+creates nor erases an earlier valid push. A later complete push can qualify.
+
+Batch transfers require the same two flags and reject an incomplete frame
+immediately because they track uninterrupted support across loads. Dock
+transfers use geometry pairs directly, so they require only the geometry
+flag and known geometry participants. They retain peak force only for the
+current attempt. Neither controller credits a partial push.
+
 Rust requires ten consecutive MuJoCo samples at the same station with
 complete contact observations, sufficient support, zero pusher force,
 linear speed at most 0.001 m/s and angular speed at most 0.01 rad/s.

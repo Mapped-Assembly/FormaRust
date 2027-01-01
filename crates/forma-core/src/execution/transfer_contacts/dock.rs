@@ -240,6 +240,14 @@ mod tests {
         let mut pushing = resting.clone();
         pushing.observations.insert(RELEASE.into(), 1.);
         assert!(!dock.observe(&resting));
+        for key in ["contact_pairs_complete", "geom:face:normal_force_n"] {
+            let mut partial = pushing.clone();
+            partial.observations.remove(key);
+            assert!(!dock.observe(&partial));
+            assert!(!dock.observe(&resting));
+        }
+        // Geometry-only contact evidence needs no body mapping.
+        pushing.observations.remove("body_contact_pairs_complete");
         assert!(!dock.observe(&pushing));
         assert!(dock.observe(&resting));
         for (key, value) in [
