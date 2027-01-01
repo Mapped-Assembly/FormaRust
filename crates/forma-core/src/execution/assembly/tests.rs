@@ -86,13 +86,13 @@ fn proof() -> (Box<Assembly>, Feedback) {
         let [x, y, z] = j.seat_mm;
         pose(&mut f, &j.part, [x, y, z + 32.]);
         for key in [&k.latch, &k.frame, &k.pad] {
-            f.observations.insert(key.clone(), 0.08);
+            f.observations.insert(key.key().to_owned(), 0.08);
         }
     }
     for (s, k) in p.seats.iter().zip(&a.gates) {
         let [x, y, z] = s.seat_mm;
         pose(&mut f, &s.part, [x, y, z + 32.]);
-        f.observations.insert(k.support.clone(), 0.01);
+        f.observations.insert(k.support.key().to_owned(), 0.01);
     }
     (a, f)
 }
@@ -104,7 +104,7 @@ fn proof_needs_consecutive_load_on_every_shoe_and_cannot_consume_stock() {
         a.sample(&f, tick, None).unwrap();
     }
     assert_eq!(a.measurements.proof_ticks, 49);
-    let shoe = a.drivers[0].pad.clone();
+    let shoe = a.drivers[0].pad.key().to_owned();
     f.observations.remove(&shoe);
     a.sample(&f, 50, None).unwrap();
     assert_eq!(a.measurements.proof_ticks, 0);
@@ -125,7 +125,7 @@ fn proof_needs_consecutive_load_on_every_shoe_and_cannot_consume_stock() {
 #[test]
 fn restoring_a_lost_latch_does_not_erase_the_failure() {
     let (mut a, mut f) = proof();
-    let latch = a.drivers[0].latch.clone();
+    let latch = a.drivers[0].latch.key().to_owned();
     f.observations.remove(&latch);
     a.sample(&f, 1, None).unwrap();
     f.observations.insert(latch, 0.08);
@@ -143,4 +143,19 @@ fn sparse_contact_reports_cannot_prove_release() {
     let (mut a, mut f) = proof();
     f.observations.remove("body_contact_pairs_complete");
     assert!(a.sample(&f, 1, None).is_err());
+}
+
+#[test]
+fn missing_bed_cannot_prove_release_at_the_proof_boundary() {
+    let (mut a, mut f) = proof();
+    for tick in 1..=50 {
+        a.sample(&f, tick, None).unwrap();
+    }
+    assert!(f
+        .observations
+        .remove(&format!("body:{}:x_mm", a.plan.bed))
+        .is_some());
+    assert!(a.sample(&f, 51, Some(true)).is_err());
+    assert_eq!(a.snapshot()["phase"], "proof");
+    assert!(a.ledger.history().events.is_empty());
 }

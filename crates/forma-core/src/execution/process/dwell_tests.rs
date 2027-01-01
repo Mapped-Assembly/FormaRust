@@ -148,7 +148,7 @@ fn jam_at_timeout_requires_the_same_span() {
         };
         p.stage = p.steps.iter().position(|s| s.phase == Push).unwrap();
         for key in [&p.sensors.push, &p.sensors.gate] {
-            f.observations.insert(key.clone(), 50.);
+            f.observations.insert(key.key().to_owned(), 50.);
         }
         for tick in 1..=count {
             p.sample(&f, tick, (tick == count).then_some(false))
@@ -188,4 +188,33 @@ fn legacy_replay_still_checks_the_decision() {
     sequence.verify(&state, true, false).unwrap();
     state["process"]["trace"][0]["verified"] = json!(false);
     assert!(sequence.verify(&state, true, false).is_err());
+}
+
+#[test]
+fn missing_gate_is_unknown_even_with_explicit_zero() {
+    for explicit in [false, true] {
+        let run = open(&inputs());
+        let mut f = run.feedback.clone();
+        let Some(Sequence::Process(mut p)) = run.interactive.unwrap().sequence else {
+            panic!()
+        };
+        p.stage = p.steps.iter().position(|s| s.phase == Push).unwrap();
+        f.observations
+            .insert("body:skid:x_mm".into(), p.equipment.load_x_mm);
+        f.observations
+            .insert(r#"body_contact:["pusher","skid"]"#.into(), 50.);
+        f.observations
+            .insert(r#"body_contact:["pallet","skid"]"#.into(), 50.);
+        for tick in 1..=34 {
+            p.sample(&f, tick, None).unwrap();
+        }
+        assert_eq!(p.settled.samples, 34);
+        assert!(f.observations.remove("body:gate:x_mm").is_some());
+        if explicit {
+            f.observations
+                .insert(r#"body_contact:["gate","skid"]"#.into(), 0.);
+        }
+        assert!(p.sample(&f, 35, Some(true)).is_err());
+        assert!(p.trace.is_empty());
+    }
 }

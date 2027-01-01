@@ -1,5 +1,6 @@
 //! Bounded, externally supplied pipeline cycles in a persistent physics world.
 pub mod rolling;
+use super::BodyContact;
 use super::{fail, Execution, Feedback, Map, Physics};
 use crate::lifecycle::{Action, Event, Exit, Ledger, Opening};
 use crate::{identifier, Error};
@@ -310,7 +311,7 @@ impl Execution {
             .and_then(|b| b.pipeline.as_ref())
             .ok_or_else(|| fail("Missing pipeline"))?;
         let f = &self.feedback;
-        if f.observations.get("body_contact_pairs_complete") != Some(&1.) {
+        if !BodyContact::complete(f) {
             return Err(fail("Incomplete boundary contacts"));
         }
         let mut settled = self
@@ -334,15 +335,9 @@ impl Execution {
                     return Err(fail("Payload moved during retraction"));
                 }
             }
-            let support = crate::observation::contact_key(id, &line.support).replacen(
-                "contact:",
-                "body_contact:",
-                1,
-            );
-            settled &= f
-                .observations
-                .get(&support)
-                .is_some_and(|v| *v >= line.minimum_support_n)
+            let support = BodyContact::between(f, id, &line.support)
+                .ok_or_else(|| fail("Missing boundary support evidence"))?;
+            settled &= support >= line.minimum_support_n
                 && f.observations
                     .get(&format!("body:{id}:linear_speed_m_s"))
                     .is_some_and(|v| *v <= 0.005)

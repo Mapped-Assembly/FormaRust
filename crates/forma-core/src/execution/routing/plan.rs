@@ -202,7 +202,7 @@ impl Plan {
                 Ok((t.schedule(&home, slots), loads, None))
             }
             (None, Some(s)) if home.len() == 8 => {
-                let clamp = Sensor::new(f, body(&s.clamp_axis)?, &s.shoe)?;
+                let clamp = Sensor::bind(f, body(&s.clamp_axis)?, &s.shoe)?;
                 if s.competitors[0] == s.competitors[1] || s.clamp_mm <= 0. || s.clear_mm <= 0. {
                     return Err(invalid());
                 }

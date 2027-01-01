@@ -3,6 +3,7 @@
 mod chemistry;
 mod instruments;
 
+use super::BodyContact;
 use super::{
     fail,
     instance::Position,
@@ -12,7 +13,7 @@ use super::{
     transfer::{distance, position},
     validate_invocation, Execution, Feedback, Map,
 };
-use crate::{identifier, observation::contact_key, Error};
+use crate::{identifier, Error};
 use chemistry::{Assay, Method, Settings};
 use instruments::{Bottle, Meter};
 use serde::{Deserialize, Serialize};
@@ -110,12 +111,6 @@ pub(super) struct Analyzer {
 
 fn point(f: &Feedback, body: &str) -> Result<[f64; 3], Error> {
     position(f, body).ok_or_else(|| fail("Missing assay body"))
-}
-
-fn pair(f: &Feedback, a: &str, b: &str) -> Result<String, Error> {
-    let key = contact_key(a, b).replacen("contact:", "body_contact:", 1);
-    observed(f, &key).ok_or_else(|| fail("Unavailable assay contact"))?;
-    Ok(key)
 }
 
 impl Execution {
@@ -377,10 +372,7 @@ impl Analyzer {
         tick: u64,
         boundary: Option<bool>,
     ) -> Result<(), Error> {
-        if !self.running()
-            || observed(f, "contact_pairs_complete") != Some(1.)
-            || observed(f, "body_contact_pairs_complete") != Some(1.)
-        {
+        if !self.running() || !BodyContact::complete(f) {
             return Err(fail("Invalid assay state or incomplete contacts"));
         }
         let p = &self.plan;

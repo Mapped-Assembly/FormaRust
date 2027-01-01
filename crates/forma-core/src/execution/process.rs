@@ -2,11 +2,12 @@
 //! plant. The same observer consumes every sample during live runs and replay.
 mod ledger;
 
+use super::BodyContact;
 use super::{
     fail, instance::Position, live::MAX_TICKS, observed, transfer::position, validate_invocation,
     Execution, Feedback, Map,
 };
-use crate::{observation::contact_key, Error};
+use crate::Error;
 use ledger::{Ledger, Recipe};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -70,14 +71,14 @@ struct Equipment {
 
 #[derive(Clone)]
 struct Sensors {
-    feed: String,
-    film: String,
-    cut: String,
-    press: String,
-    push: String,
-    gate: String,
-    bed: String,
-    support: String,
+    feed: BodyContact,
+    film: BodyContact,
+    cut: BodyContact,
+    press: BodyContact,
+    push: BodyContact,
+    gate: BodyContact,
+    bed: BodyContact,
+    support: BodyContact,
     cutter: String,
     pallet: String,
 }
@@ -243,11 +244,7 @@ impl Execution {
                 .and_then(|a| a["body"].as_str())
                 .ok_or_else(|| fail("Missing process axis or wrong unit"))
         };
-        let pair = |a: &str, b: &str| {
-            let key = contact_key(a, b).replacen("contact:", "body_contact:", 1);
-            observed(f, &key).ok_or_else(|| fail("Unavailable process contact"))?;
-            Ok::<_, Error>(key)
-        };
+        let pair = |a: &str, b: &str| BodyContact::bind(f, a, b);
         let cutter = body(&e.cutter_axis, "mm")?;
         let pallet = body(&e.pallet_axis, "mm")?;
         let sensors = Sensors {
@@ -371,10 +368,7 @@ impl Process {
         tick: u64,
         boundary: Option<bool>,
     ) -> Result<(), Error> {
-        if !self.running()
-            || observed(f, "contact_pairs_complete") != Some(1.)
-            || observed(f, "body_contact_pairs_complete") != Some(1.)
-        {
+        if !self.running() || !BodyContact::complete(f) {
             return Err(fail("Invalid process state or incomplete contacts"));
         }
         let e = &self.equipment;
@@ -382,7 +376,6 @@ impl Process {
         let m = &mut self.measurements;
         let step = &self.steps[self.stage];
         let phase = step.phase;
-        let force = |key: &str| f.observations.get(key).copied().unwrap_or_default();
         let skid = point(f, &e.skid)?;
         let carrier = point(f, &k.pallet)?;
         let offset = std::array::from_fn(|i| skid[i] - carrier[i]);
@@ -396,16 +389,16 @@ impl Process {
         let feed = f.positions[&e.feed_axis];
         let film = f.positions[&e.film_axis];
         m.skid_x_mm = skid[0];
-        m.feed_n = force(&k.feed);
-        m.film_n = force(&k.film);
-        m.cut_n = force(&k.cut);
-        m.press_n = force(&k.press);
-        m.push_n = force(&k.push);
-        m.obstruction_n = force(&k.gate);
-        m.support_n = force(&k.support);
+        m.feed_n = k.feed.force(f)?;
+        m.film_n = k.film.force(f)?;
+        m.cut_n = k.cut.force(f)?;
+        m.press_n = k.press.force(f)?;
+        m.push_n = k.push.force(f)?;
+        m.obstruction_n = k.gate.force(f)?;
+        m.support_n = k.support.force(f)?;
         self.peak_push = self.peak_push.max(m.push_n);
         self.peak_stop = self.peak_stop.max(m.obstruction_n);
-        let bed = force(&k.bed) >= e.support_n;
+        let bed = k.bed.force(f)? >= e.support_n;
         let supported = m.support_n >= e.support_n;
         let released = m.push_n == 0. && m.press_n == 0. && m.obstruction_n == 0.;
         if let Some(loaded) = self.loaded_at {
