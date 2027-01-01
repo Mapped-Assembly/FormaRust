@@ -395,7 +395,7 @@ fn guides(bodies: &[Body], motion: Motion) -> R<(f64, Vec<Axis>)> {
                     d[0].hypot(d[1])
                 })
                 .fold(0., f64::max);
-            if 2. * r > size[0].min(size[1]) + EPS {
+            if !Axis::rotary_fits(r, size[0].min(size[1]), EPS) {
                 return Err("Rotary sweep exceeds support".into());
             }
         } else {

@@ -808,6 +808,86 @@ mod tests {
     }
 
     #[test]
+    fn xyc_checks_the_full_sweep_before_publishing_either_model() {
+        // At 45 degrees the rounded square reaches its widest projection.
+        let diameter = 2. * (32. * std::f64::consts::SQRT_2 + 8.);
+        for (width, radius, fits) in [
+            (90., 0., false),
+            (90., 40., true),
+            (110., 8., true),
+            (90., 8., false),
+            (diameter, 8., true),
+            (diameter - 5e-8, 8., true), // Within both builders' length tolerances.
+            (diameter - 2e-6, 8., false), // Outside both tolerances.
+        ] {
+            let mut a = scene(vec![
+                part("bed", [360., 220., 20.], &[]),
+                part("x", [200., 200., 20.], &["bed"]),
+                part("y", [180., width, 20.], &["x"]),
+                part("table", [80., 80., 15.], &["y"]),
+            ]);
+            a.accept(&plain(json!({}))).unwrap();
+            for parent in ["bed", "x"] {
+                a.accept(&plain(json!({(parent):{"parent_face":"top"}})))
+                    .unwrap();
+            }
+            let mut table = plain(json!({"y":{"parent_face":"top"}}));
+            if radius == 40. {
+                a.sources[3] = "circular plate".into();
+                table["profile"] = json!({"diameter_mm":80});
+            } else if radius > 0. {
+                a.sources[3] = "rounded plate".into();
+                table["profile"] = json!({"corner_radius_mm":radius});
+            }
+            a.accept(&table).expect("table fits at rest");
+
+            // Profiled stock cannot be imported directly into Workbench.
+            let mut nodes = vec![];
+            for (i, component) in a.parts.iter().enumerate() {
+                let [w, h, t] = component.dimensions_mm;
+                let id = 2 * i + 1;
+                let sketch = if i == 3 && radius == 40. {
+                    json!({"kind":"circle","x":0,"y":0,"radius":40})
+                } else {
+                    json!({"kind":"rectangle","x":0,"y":0,"width":w,"height":h})
+                };
+                nodes.push(json!({"id":id,"feature":sketch}));
+                nodes.push(json!({"id":id+1,"name":component.id,"material":"steel",
+                    "feature":{"kind":"extrude","profile":id,"height":t},"pose":{"z":20*i}}));
+            }
+            if radius > 0. && radius < 40. {
+                nodes.push(
+                    json!({"id":9,"feature":{"kind":"fillet","body":8,"corner":0,"radius":radius}}),
+                );
+            }
+            let mut doc = crate::workbench::Design::default();
+            doc.edit(0, &json!({"op":"load","nodes":nodes}).to_string(), false)
+                .unwrap();
+
+            let guided = a.motion_model(Motion::Xyc);
+            let workbench = doc.machine("xyc");
+            let case = format!("support {width} mm, corner {radius} mm");
+            if fits {
+                let (xml, report) = guided.expect(&case);
+                assert!(xml.contains("joint_yaw"));
+                assert_eq!(report["axes"][2]["limit"], 100.);
+                workbench.expect(&case);
+            } else {
+                assert_eq!(
+                    guided.err().as_deref(),
+                    Some("Rotary swept diameter exceeds supporting face"),
+                    "{case}"
+                );
+                assert_eq!(
+                    workbench.err().as_deref(),
+                    Some("Rotary sweep exceeds support"),
+                    "{case}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn orthogonal_slides_carry_only_their_descendants() {
         let stage = |table: f64| {
             let mut a = scene(vec![
