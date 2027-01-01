@@ -265,8 +265,8 @@ impl Cell {
         m.spindle_speed_rad_s = observed(f, &format!("body:{}:angular_speed_rad_s", plan.spindle))
             .ok_or_else(invalid)?;
         m.quill_mm = *f.positions.get("axis-quill").ok_or_else(invalid)?;
-        m.press_n = self.press.force(f);
-        m.bushing_n = self.seat.force(f);
+        m.press_n = self.press.force(f)?;
+        m.bushing_n = self.seat.force(f)?;
         m.bushing_mm = point(f, &plan.bushing)?;
         let engaged = m.press_n > 0.1
             && m.bushing_n > 0.1
@@ -287,13 +287,13 @@ impl Cell {
             p.blank_mm = point(f, &l.blank)?;
             p.core_mm = point(f, &l.core)?;
             p.bolt_mm = point(f, &l.bolt)?;
-            p.feed_n = s.feed.force(f);
-            p.bed_n = s.bed.force(f);
-            p.tool_n = s.tool.force(f);
-            p.tray_n = s.tray.force(f);
-            p.collar_n = s.collar.force(f);
-            p.key_n = s.key.force(f);
-            p.bolt_n = s.bolt.force(f);
+            p.feed_n = s.feed.force(f)?;
+            p.bed_n = s.bed.force(f)?;
+            p.tool_n = s.tool.force(f)?;
+            p.tray_n = s.tray.force(f)?;
+            p.collar_n = s.collar.force(f)?;
+            p.key_n = s.key.force(f)?;
+            p.bolt_n = s.bolt.force(f)?;
             if matches!(phase, "feed" | "transfer") {
                 p.peak_feed_n = p.peak_feed_n.max(p.feed_n);
             }

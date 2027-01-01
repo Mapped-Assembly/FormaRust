@@ -1,8 +1,9 @@
 //! A pinned, one-shipment workcell. Derive the decision from accepted solver
 //! samples, including during reconstruction. The caller never supplies a verdict.
 pub(super) mod trial;
+use super::BodyContact;
 use super::{fail, observed, Feedback, Interactive};
-use crate::{factory::inventory::Live, identifier, observation::contact_key, Error};
+use crate::{factory::inventory::Live, identifier, Error};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -43,11 +44,8 @@ enum Request {
 pub(super) struct Transfer {
     spec: Spec,
     source: [f64; 3],
-    driver_x: String,
-    payload_x: String,
-    support_x: String,
-    drive: String,
-    support: String,
+    drive: BodyContact,
+    support: BodyContact,
     driven: bool,
     settled: u32,
     location: Option<&'static str>,
@@ -74,12 +72,6 @@ fn reject(code: &str) -> Error {
     Error::new(code, "live_transfer", "Transfer reconciliation rejected")
 }
 
-/// Body pairs depend on both the geometry report and its body mapping.
-pub(super) fn complete_body_contacts(f: &Feedback) -> bool {
-    observed(f, "contact_pairs_complete") == Some(1.)
-        && observed(f, "body_contact_pairs_complete") == Some(1.)
-}
-
 impl Transfer {
     pub(super) fn bind(config: &Value, inv: &mut Live, f: &Feedback) -> Result<Self, Error> {
         let spec: Spec = serde_json::from_value(config["live_transfer"].clone())
@@ -91,15 +83,11 @@ impl Transfer {
             identifier(id, "live_transfer")?;
         }
         let source = position(f, &spec.payload).ok_or_else(|| fail("Missing payload body"))?;
-        let contact =
-            |name: &str| contact_key(&spec.payload, name).replacen("contact:", "body_contact:", 1);
-        let drive = contact(driver);
-        let support = contact(&spec.support);
+        let drive = BodyContact::bind(f, &spec.payload, driver)?;
+        let support = BodyContact::bind(f, &spec.payload, &spec.support)?;
         if driver == spec.support
             || driver == spec.payload
             || spec.payload == spec.support
-            || observed(f, &drive).is_none()
-            || observed(f, &support).is_none()
             || spec.tolerance_mm <= 0.
             || spec.minimum_support_n <= 0.
             || distance(source, spec.destination_mm) <= 2. * spec.tolerance_mm
@@ -116,11 +104,8 @@ impl Transfer {
             "action":{"kind":"reserve","lot":spec.lot,"amount":inv.state["lots"][&spec.lot]}}});
         inv.request(&reserve.to_string(), 0)?;
         Ok(Self {
-            payload_x: format!("body:{}:x_mm", spec.payload),
-            support_x: format!("body:{}:x_mm", spec.support),
             spec,
             source,
-            driver_x: format!("body:{driver}:x_mm"),
             drive,
             support,
             driven: false,
@@ -142,18 +127,14 @@ impl Transfer {
 
     pub(super) fn sample(&mut self, f: &Feedback) {
         let s = &self.spec;
-        let force = observed(f, &self.drive);
-        // An explicit force survives sparse lookup even on a partial frame.
-        // Require the same participant markers as an omitted body pair.
-        let complete = complete_body_contacts(f)
-            && observed(f, &self.driver_x).is_some()
-            && observed(f, &self.payload_x).is_some();
-        self.driven |= complete && force.is_some_and(|n| n > 0.);
+        let force = self.drive.read(f);
+        self.driven |= force.is_some_and(|n| n > 0.);
         let speed = |name: &str| observed(f, &format!("body:{}:{name}", s.payload));
-        let stable = complete
-            && observed(f, &self.support_x).is_some()
-            && force == Some(0.)
-            && observed(f, &self.support).is_some_and(|n| n >= s.minimum_support_n)
+        let stable = force == Some(0.)
+            && self
+                .support
+                .read(f)
+                .is_some_and(|n| n >= s.minimum_support_n)
             && speed("linear_speed_m_s").is_some_and(|v| v.abs() <= 0.001)
             && speed("angular_speed_rad_s").is_some_and(|v| v.abs() <= 0.01);
         let location = position(f, &s.payload).filter(|_| stable).and_then(|p| {

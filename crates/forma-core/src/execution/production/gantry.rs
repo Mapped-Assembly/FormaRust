@@ -270,9 +270,9 @@ impl Reading {
         self.support.clone_from(&s.below);
         self.goal_mm = s.goal;
         self.position_mm = point(f, &s.body)?;
-        self.left_n = s.left.force(f);
-        self.right_n = s.right.force(f);
-        self.support_n = s.contact.force(f);
+        self.left_n = s.left.force(f)?;
+        self.right_n = s.right.force(f)?;
+        self.support_n = s.contact.force(f)?;
         self.expected_n = s.expected;
         let speed = |k: &str| observed(f, &format!("body:{}:{k}", s.body)).ok_or_else(invalid);
         self.speed_m_s = speed("linear_speed_m_s")?;

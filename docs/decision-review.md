@@ -1,6 +1,6 @@
 # Decision review for FormaRust
 
-[Issue 412](https://github.com/Mapped-Assembly/FormaRust/issues/412) contains the original comparisons and pinned source excerpts. The first eight fixes landed on `dev`. R009 covers checkpoint identity. The review index below keeps the remaining 81 candidates separate from the 11 safeguards. Deferred rows describe tests to write before combining implementations. They do not establish defects.
+[Issue 412](https://github.com/Mapped-Assembly/FormaRust/issues/412) contains the original comparisons and pinned source excerpts. The first nine fixes landed on `dev`. R010 covers body contact evidence. The review index below keeps the remaining 80 candidates separate from the 11 safeguards. Deferred rows describe tests to write before combining implementations. They do not establish defects.
 
 ## Merged comparisons
 
@@ -15,19 +15,25 @@
 | #410 | Recording and host batching preserve the duration of a Cartesian hold. [PR 421](https://github.com/Mapped-Assembly/FormaRust/pull/421/checks) |
 | #411 | Live HTML requires supported visible geometry. Checkpoint saving remains available when a texture prevents HTML export. [PR 424](https://github.com/Mapped-Assembly/FormaRust/pull/424/checks) |
 
-## R009 checkpoint identity
+## R009 checkpoint identity ([PR 425](https://github.com/Mapped-Assembly/FormaRust/pull/425/checks))
 
 A process archive carrying both process and assembly inventory previously passed the archive reader because it selected the first matching key. Replay still checked the resulting snapshot. The reader now rejects ambiguity before reconstruction. A sequence owns its entire inventory object. Batch and transfer each extend the ordinary warehouse journal and cannot coexist.
 
 The [wire tags](../crates/forma-core/src/execution/live/profile.rs) remain at version 1. Capture selects the active controller. Import compares the declared profile against the pinned configuration and separately against the saved fields. The [archive tests](../crates/forma-core/src/execution/live/profile_tests.rs) use literal expectations for all twelve tags. The [project comparisons](../scripts/portability/verify_projects.py) exercise actual solver runs. Keep those checks independent.
 
+## R010 body contact evidence
+
+With both report flags set, removing the bed from the 51st assembly proof sample or the gate from the 35th mill push sample previously allowed the controller to finish the step. An explicit zero could also bypass the missing body check.
+
+The [body contact reader](../crates/forma-core/src/execution/body_contact.rs) checks both completeness flags and each participant’s current X coordinate before using a force. Only then does an omitted pair mean zero. Controllers requiring continuous evidence reject an unknown reading. A single transfer withholds credit for the missing reading and restarts its settling window while retaining any earlier verified push. Geometry contacts keep their separate participant markers.
+
 ## Deferred follow-ups
 
-Each row scopes a separate comparison. The links identify the workstream or source for that follow-up. Start with incomplete contact coverage, where a false zero could authorize release. Reproduce a difference on current code before changing a physical policy.
+Each row scopes a separate comparison. The links identify the workstream or source for that follow-up. Reproduce a difference on current code before changing a physical policy.
 
 | Audit IDs | Follow-up | Required comparison |
 | --- | --- | --- |
-| R010–R012 | [Contact and recovery](https://github.com/Mapped-Assembly/FormaRust/issues/126) | Omit one participant despite an explicit force, then interrupt gate pressure for one tick. Compare unknown contact, timeout, recovery permission and physical completion independently. |
+| R011–R012 | [Contact and recovery](https://github.com/Mapped-Assembly/FormaRust/issues/126) | Interrupt gate pressure for one tick. Compare unknown contact, timeout, recovery permission and physical completion independently. |
 | R013–R017 | [Inventory and custody](../crates/forma-core/src/factory/inventory.rs) | Trace the same lot from request through completion across a checkpoint. Compare owner, reservation scope, parent lots, event times and the source of physical authority. |
 | R018–R023 | [CAD decisions](https://github.com/Mapped-Assembly/FormaRust/issues/312) | Branch twice from an older plate. Check rotated support, guide margins, zero inertia, unknown finish versions and an inverted second triangle with isolated fixtures. |
 | R024–R031 | [Host behavior](https://github.com/Mapped-Assembly/FormaRust/issues/372) | Check pre-download messaging separately from #411. Compare timeout recovery, invalid feedback, archive limits, missing poses, context restoration, interrupted writes and stale edits on each host. |

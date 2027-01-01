@@ -4,6 +4,7 @@ mod journal;
 mod plan;
 mod sensors;
 
+use super::BodyContact;
 use super::{
     fail,
     instance::Position,
@@ -13,10 +14,11 @@ use super::{
     transfer::{distance, position},
     validate_invocation, Execution, Feedback, Map,
 };
-use crate::{factory::inventory::Live, identifier, observation::contact_key, Error};
+use crate::{factory::inventory::Live, identifier, Error};
 use journal::Stock;
 use plan::{Plan, Step};
-use sensors::{Load, Sensor};
+use sensors::Load;
+type Sensor = BodyContact;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -179,10 +181,7 @@ impl Router {
         tick: u64,
         boundary: Option<bool>,
     ) -> Result<(), Error> {
-        if !self.running()
-            || observed(f, "contact_pairs_complete") != Some(1.)
-            || observed(f, "body_contact_pairs_complete") != Some(1.)
-        {
+        if !self.running() || !BodyContact::complete(f) {
             return Err(fail("Missing routing contact evidence"));
         }
         let step = &self.steps[self.stage];
@@ -194,7 +193,7 @@ impl Router {
                 failed.get_or_insert(i);
             }
         }
-        let clamp_n = self.clamp.as_ref().map_or(0., |s| s.force(f));
+        let clamp_n = self.clamp.as_ref().map_or(Ok(0.), |s| s.force(f))?;
         let mut clamp_failed = false;
         if self.clamp.is_some() {
             let engaged = matches!(phase, Clamp | Push | Withdraw);
@@ -212,7 +211,7 @@ impl Router {
         };
         let Some(done) = boundary else { return Ok(()) };
         let load = &self.loads[lane];
-        let obstruction = load.gate.force(f);
+        let obstruction = load.gate.force(f)?;
         let stalled = !done
             && matches!(phase, Carry | Push)
             && obstruction >= self.plan.minimum_n

@@ -3,20 +3,6 @@
 use super::*;
 
 #[derive(Clone)]
-pub(super) struct Sensor(String);
-
-impl Sensor {
-    pub fn new(f: &Feedback, item: &str, other: &str) -> Result<Self, Error> {
-        let key = contact_key(item, other).replacen("contact:", "body_contact:", 1);
-        observed(f, &key).ok_or_else(invalid)?;
-        Ok(Self(key))
-    }
-    pub fn force(&self, f: &Feedback) -> f64 {
-        f.observations.get(&self.0).copied().unwrap_or_default()
-    }
-}
-
-#[derive(Clone)]
 struct Dock {
     intake: Sensor,
     bed: Sensor,
@@ -95,7 +81,7 @@ impl Load {
             if distance(point(f, id)?, expected) > tolerance_mm {
                 return Err(invalid());
             }
-            Sensor::new(f, payload, id)
+            Sensor::bind(f, payload, id)
         };
         let pos = point(f, payload)?;
         if distance(pos, start) > tolerance_mm || distance(start, target) <= 2. * tolerance_mm {
@@ -104,7 +90,7 @@ impl Load {
         let dock = if let Some((id, location, feed, rise)) = inlet {
             Some(Dock {
                 bed: rack(id, location)?,
-                intake: Sensor::new(f, payload, feed)?,
+                intake: Sensor::bind(f, payload, feed)?,
                 location,
                 rise,
             })
@@ -114,8 +100,10 @@ impl Load {
         let binding = Binding {
             source: rack(source, start)?,
             end: rack(support, target)?,
-            drive: Sensor::new(f, payload, driver)?,
-            other: opposing.map(|id| Sensor::new(f, payload, id)).transpose()?,
+            drive: Sensor::bind(f, payload, driver)?,
+            other: opposing
+                .map(|id| Sensor::bind(f, payload, id))
+                .transpose()?,
             driver: driver.into(),
             dock,
             start,
@@ -139,7 +127,7 @@ impl Load {
             minimum_support_n: None,
             at_dock: false,
             delivered: false,
-            gate: Sensor::new(f, payload, gate)?,
+            gate: Sensor::bind(f, payload, gate)?,
             binding,
         })
     }
@@ -155,18 +143,18 @@ impl Load {
         self.position_mm = point(f, &self.payload)?;
         self.speed_m_s =
             observed(f, &format!("body:{}:linear_speed_m_s", self.payload)).ok_or_else(invalid)?;
-        self.source_n = b.source.force(f);
-        self.driver_n = b.drive.force(f);
-        self.other_n = b.other.as_ref().map_or(0., |s| s.force(f));
-        self.support_n = b.end.force(f);
+        self.source_n = b.source.force(f)?;
+        self.driver_n = b.drive.force(f)?;
+        self.other_n = b.other.as_ref().map_or(Ok(0.), |s| s.force(f))?;
+        self.support_n = b.end.force(f)?;
         let active = i == step.lane;
         let phase = step.phase;
         let mut target = b.start;
         let min = p.minimum_n;
         let mut valid = self.source_n >= min && self.driver_n == 0. && self.support_n == 0.;
         if let Some(d) = &b.dock {
-            self.dock_n = d.bed.force(f);
-            self.feed_n = d.intake.force(f);
+            self.dock_n = d.bed.force(f)?;
+            self.feed_n = d.intake.force(f)?;
             if step.feed.contains(&i) {
                 self.peak_n = self.peak_n.max(self.feed_n);
                 target = d.location;

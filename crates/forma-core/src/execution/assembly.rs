@@ -4,6 +4,7 @@ mod plan;
 #[cfg(test)]
 mod tests;
 
+use super::BodyContact;
 use super::{
     fail,
     instance::Position,
@@ -15,7 +16,6 @@ use super::{
 };
 use crate::{
     lifecycle::{Action, Amount, Entity, Event, Ledger, Opening, Unit},
-    observation::contact_key,
     Error,
 };
 use plan::{Phase::*, Plan};
@@ -65,19 +65,19 @@ struct Measurements {
 #[derive(Clone)]
 struct JointSensor {
     initial_x: f64,
-    driver: String,
-    unlock: String,
-    latch: String,
-    bed: String,
-    frame: String,
-    pad: String,
+    driver: BodyContact,
+    unlock: BodyContact,
+    latch: BodyContact,
+    bed: BodyContact,
+    frame: BodyContact,
+    pad: BodyContact,
 }
 
 #[derive(Clone)]
 struct SeatSensor {
     initial_z: f64,
-    gate: String,
-    support: String,
+    gate: BodyContact,
+    support: BodyContact,
     feed: usize,
 }
 
@@ -89,7 +89,7 @@ pub(super) struct Assembly {
     status: &'static str,
     trace: Vec<Value>,
     frame_z: f64,
-    bed: String,
+    bed: BodyContact,
     release: usize,
     drivers: Vec<JointSensor>,
     gates: Vec<SeatSensor>,
@@ -167,11 +167,7 @@ impl Execution {
                 .and_then(|a| a["body"].as_str())
                 .ok_or_else(|| fail("Missing assembly tool or wrong unit"))
         };
-        let pair = |a: &str, b: &str| {
-            let key = contact_key(a, b).replacen("contact:", "body_contact:", 1);
-            observed(f, &key).ok_or_else(|| fail("Unavailable assembly contact"))?;
-            Ok::<_, Error>(key)
-        };
+        let pair = |a: &str, b: &str| BodyContact::bind(f, a, b);
         let frame = point(f, &plan.frame)?;
         let mut drivers = vec![];
         for j in &plan.joints {
@@ -310,10 +306,7 @@ impl Assembly {
         tick: u64,
         boundary: Option<bool>,
     ) -> Result<(), Error> {
-        if !self.running()
-            || observed(f, "contact_pairs_complete") != Some(1.)
-            || observed(f, "body_contact_pairs_complete") != Some(1.)
-        {
+        if !self.running() || !BodyContact::complete(f) {
             return Err(fail("Invalid assembly state or incomplete contacts"));
         }
         let p = &self.plan;
@@ -322,11 +315,10 @@ impl Assembly {
         let frame = point(f, &p.frame)?;
         let error =
             |pos: [f64; 3], seat| distance(std::array::from_fn(|i| pos[i] - frame[i]), seat);
-        let force = |key: &str| f.observations.get(key).copied().unwrap_or_default();
         let stable = |id: &str| {
             observed(f, &format!("body:{id}:linear_speed_m_s")).is_some_and(|v| v <= 0.01)
         };
-        m.frame_support_n = force(&self.bed);
+        m.frame_support_n = self.bed.force(f)?;
         m.lift_mm = frame[2] - self.frame_z;
         m.peak_lift_mm = m.peak_lift_mm.max(m.lift_mm);
         m.load_n = 0.;
@@ -337,12 +329,12 @@ impl Assembly {
             let pos = point(f, &j.part)?;
             r.travel_mm = (k.initial_x - pos[0]) * f64::from(j.side);
             r.error_mm = error(pos, j.seat_mm);
-            r.driver_n = force(&k.driver);
-            r.unlock_n = force(&k.unlock);
-            r.latch_n = force(&k.latch);
-            r.pad_n = force(&k.pad);
-            r.bed_n = force(&k.bed);
-            r.frame_n = force(&k.frame);
+            r.driver_n = k.driver.force(f)?;
+            r.unlock_n = k.unlock.force(f)?;
+            r.latch_n = k.latch.force(f)?;
+            r.pad_n = k.pad.force(f)?;
+            r.bed_n = k.bed.force(f)?;
+            r.frame_n = k.frame.force(f)?;
             if phase == Insert {
                 r.peak_driver_n = r.peak_driver_n.max(r.driver_n);
             }
@@ -385,8 +377,8 @@ impl Assembly {
             r.error_mm = error(pos, s.seat_mm);
             // Measure the feed stroke in frame coordinates, even during lift.
             r.drop_mm = k.initial_z - (pos[2] - m.lift_mm);
-            r.gate_n = force(&k.gate);
-            r.support_n = force(&k.support);
+            r.gate_n = k.gate.force(f)?;
+            r.support_n = k.support.force(f)?;
             r.seated = r.gate_n == 0.
                 && r.support_n >= p.minimum_n
                 && r.error_mm <= p.alignment_mm

@@ -16,7 +16,7 @@ pub struct DeliveryTrial {
     index: usize,
     session: String,
     run_id: String,
-    gate: String,
+    gate: BodyContact,
     count: usize,
     peak_push: f64,
     peak_gate: f64,
@@ -41,7 +41,7 @@ impl DeliveryTrial {
     ) -> Result<Self, Error> {
         let transfer = transfer(run)?;
         let spec = &transfer.spec;
-        let gate = contact_key(&spec.payload, gate).replacen("contact:", "body_contact:", 1);
+        let gate = BodyContact::bind(&run.feedback, &spec.payload, gate)?;
         let run_id = run
             .interactive
             .as_ref()
@@ -53,7 +53,6 @@ impl DeliveryTrial {
             || transfer.settled >= SETTLE_SAMPLES
             || gate == transfer.drive
             || gate == transfer.support
-            || observed(&run.feedback, &gate).is_none()
         {
             return Err(fail(
                 "Expected a pending transfer and a distinct observed gate",
@@ -102,9 +101,9 @@ impl DeliveryTrial {
         Ok([
             read(&format!("body:{body}:x_mm"))?,
             read(&format!("body:{body}:linear_speed_m_s"))?,
-            read(&transfer.drive)?,
-            read(&self.gate)?,
-            read(&transfer.support)?,
+            transfer.drive.force(f)?,
+            self.gate.force(f)?,
+            transfer.support.force(f)?,
             f64::from(transfer.settled),
         ])
     }

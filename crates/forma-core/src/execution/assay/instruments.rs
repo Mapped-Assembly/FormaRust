@@ -6,10 +6,6 @@ fn stable(f: &Feedback, id: &str) -> bool {
     observed(f, &format!("body:{id}:linear_speed_m_s")).is_some_and(|v| v <= 0.005)
 }
 
-fn force(f: &Feedback, key: &str) -> f64 {
-    f.observations.get(key).copied().unwrap_or_default()
-}
-
 #[derive(Clone, Serialize)]
 pub(super) struct Bottle {
     pub part: String,
@@ -22,7 +18,7 @@ pub(super) struct Bottle {
     error_mm: f64,
     lost_support: bool,
     #[serde(skip)]
-    pairs: [String; 3],
+    pairs: [BodyContact; 3],
 }
 
 impl Bottle {
@@ -48,9 +44,9 @@ impl Bottle {
             error_mm: 0.,
             lost_support: false,
             pairs: [
-                pair(f, part, &b.intake)?,
-                pair(f, part, fork)?,
-                pair(f, part, &b.receiver)?,
+                BodyContact::bind(f, part, &b.intake)?,
+                BodyContact::bind(f, part, fork)?,
+                BodyContact::bind(f, part, &b.receiver)?,
             ],
         })
     }
@@ -66,7 +62,10 @@ impl Bottle {
     ) -> Result<bool, Error> {
         let b = &p.benches[i];
         let pos = point(f, &self.part)?;
-        [self.source_n, self.fork_n, self.receiver_n] = self.pairs.each_ref().map(|k| force(f, k));
+        let [source, fork_contact, receiver] = &self.pairs;
+        self.source_n = source.force(f)?;
+        self.fork_n = fork_contact.force(f)?;
+        self.receiver_n = receiver.force(f)?;
         self.lift_mm = pos[2] - b.origin_mm[2];
         self.peak_lift_mm = self.peak_lift_mm.max(self.lift_mm);
         let source = self.source_n >= p.minimum_n && self.fork_n == 0. && self.receiver_n == 0.;
@@ -119,7 +118,7 @@ pub(super) struct Meter {
     force_n: f64,
     peak_n: f64,
     #[serde(skip)]
-    contact: String,
+    contact: BodyContact,
     #[serde(skip)]
     home: f64,
 }
@@ -132,13 +131,13 @@ impl Meter {
             stroke_mm: 0.,
             force_n: 0.,
             peak_n: 0.,
-            contact: pair(f, head, &pump.piston)?,
+            contact: BodyContact::bind(f, head, &pump.piston)?,
             home: point(f, &pump.piston)?[2],
         })
     }
     pub fn observe(&mut self, f: &Feedback, pressed: bool, minimum: f64) -> Result<bool, Error> {
         self.stroke_mm = (self.home - point(f, &self.piston)?[2]).max(0.);
-        self.force_n = force(f, &self.contact);
+        self.force_n = self.contact.force(f)?;
         self.peak_n = self.peak_n.max(self.force_n);
         let contact = if pressed {
             self.force_n >= minimum && self.stroke_mm > 0.
@@ -160,10 +159,16 @@ mod tests {
         let mut f = Feedback {
             time_s: 0.,
             positions: Map::new(),
-            observations: Map::new(),
+            observations: Map::from([
+                ("contact_pairs_complete".into(), 1.),
+                ("body_contact_pairs_complete".into(), 1.),
+            ]),
             fault: None,
             joints: vec![],
         };
+        for id in ["source", "fork", "receiver", "press"] {
+            f.observations.insert(format!("body:{id}:x_mm"), 0.);
+        }
         for (key, value) in ["x_mm", "y_mm", "z_mm", "linear_speed_m_s"]
             .into_iter()
             .zip([at[0], at[1], at[2], 0.])
@@ -198,10 +203,11 @@ mod tests {
             peak_lift_mm: 0.,
             error_mm: 0.,
             lost_support: false,
-            pairs: ["source".into(), "fork".into(), "receiver".into()],
+            pairs: ["source", "fork", "receiver"]
+                .map(|id| BodyContact::bind(&f, &b.settings.sample, id).unwrap()),
         };
         for (force, valid) in [(0.27, true), (0., false), (0.27, false)] {
-            f.observations.insert("fork".into(), force);
+            f.observations.insert(bottle.pairs[1].key().into(), force);
             assert_eq!(bottle.observe(&f, &p, 0, 0, Carry, target).unwrap(), valid);
         }
     }
@@ -216,17 +222,17 @@ mod tests {
             stroke_mm: 0.,
             force_n: 0.,
             peak_n: 0.,
-            contact: "press".into(),
+            contact: BodyContact::bind(&f, "piston", "press").unwrap(),
             home: 30.,
         };
         assert!(!meter.observe(&f, true, 0.01).unwrap());
         assert_eq!(meter.mass(100.), 2000);
-        f.observations.insert("press".into(), 0.05);
+        f.observations.insert(meter.contact.key().into(), 0.05);
         assert!(meter.observe(&f, true, 0.01).unwrap());
         f.observations
             .insert("body:piston:linear_speed_m_s".into(), 0.02);
         assert!(!meter.observe(&f, true, 0.01).unwrap());
-        f.observations.remove("press");
+        f.observations.remove(meter.contact.key());
         assert!(!meter.observe(&f, false, 0.01).unwrap());
     }
 
@@ -257,7 +263,8 @@ mod tests {
             stroke_mm: 0.,
             force_n: 0.,
             peak_n: 0.,
-            contact: String::new(),
+            contact: BodyContact::bind(&sample(&pump.piston, [0.; 3]), &pump.piston, "press")
+                .unwrap(),
             home: 93.,
         });
         bank[2].stroke_mm = 21.;

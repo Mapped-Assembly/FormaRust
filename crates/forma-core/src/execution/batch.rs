@@ -1,14 +1,15 @@
 //! Bounded transfer programs. One solver owns every body for the entire run.
 //! Checkpoints contain observations and receipts, never authority to dispatch.
+use super::BodyContact;
 use super::{
     fail,
     instance::{Binding, Position},
     live::MAX_TICKS,
     observed,
-    transfer::{complete_body_contacts, distance, position},
+    transfer::{distance, position},
     validate_invocation, ActionRequest, Execution, Feedback, Map,
 };
-use crate::{factory::inventory::Live, identifier, observation::contact_key, Error};
+use crate::{factory::inventory::Live, identifier, Error};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -53,9 +54,9 @@ struct Load {
 struct Witness {
     source: [f64; 3],
     driver: String,
-    push: String,
-    stops: Vec<(String, String)>,
-    support: String,
+    push: BodyContact,
+    stops: Vec<(String, BodyContact)>,
+    support: BodyContact,
     peak: f64,
     settled: u64,
     status: &'static str,
@@ -82,12 +83,12 @@ pub(super) struct Batch {
 
 /// Bound pairs may be sparse, but even one missing report invalidates
 /// the continuous support history of a batch.
-fn load_forces(f: &Feedback, push: &str, support: &str) -> Result<(f64, f64), Error> {
-    if !complete_body_contacts(f) {
-        return Err(fail("Incomplete batch contacts"));
-    }
-    let force = |key: &str| f.observations.get(key).copied().unwrap_or(0.);
-    Ok((force(push), force(support)))
+fn load_forces(
+    f: &Feedback,
+    push: &BodyContact,
+    support: &BodyContact,
+) -> Result<(f64, f64), Error> {
+    Ok((push.force(f)?, support.force(f)?))
 }
 
 fn transact(inv: &mut Live, owner: &str, tick: u64, action: Value) -> Result<(), Error> {
@@ -188,11 +189,9 @@ impl Execution {
                 .ok_or_else(|| fail("Unknown driver axis"))?;
             let source = position(&self.feedback, &load.payload)
                 .ok_or_else(|| fail("Missing batch payload"))?;
-            let contact = |other: &str| {
-                contact_key(&load.payload, other).replacen("contact:", "body_contact:", 1)
-            };
-            let push = contact(driver);
-            let support = contact(&load.support);
+            let contact = |other: &str| BodyContact::bind(&self.feedback, &load.payload, other);
+            let push = contact(driver)?;
+            let support = contact(&load.support)?;
             let distinct = |a: [f64; 3], b: [f64; 3]| {
                 (0..3).any(|i| (a[i] - b[i]).abs() > 2. * program.tolerance_mm[i])
             };
@@ -200,8 +199,6 @@ impl Execution {
                 || !bodies.insert(&load.payload)
                 || axes.iter().any(|a| a["body"] == load.payload)
                 || driver == load.support
-                || observed(&self.feedback, &push).is_none()
-                || observed(&self.feedback, &support).is_none()
                 || !distinct(source, load.destination_mm)
                 || step
                     .clearance
@@ -255,12 +252,12 @@ impl Execution {
                         })
                     })
                     .map(|a| {
-                        (
+                        Ok((
                             a["axis"].as_str().unwrap().into(),
-                            contact(a["body"].as_str().unwrap()),
-                        )
+                            contact(a["body"].as_str().unwrap())?,
+                        ))
                     })
-                    .collect(),
+                    .collect::<Result<_, Error>>()?,
                 support,
                 peak: 0.,
                 settled: 0,
@@ -451,8 +448,9 @@ impl Batch {
                 continue;
             }
             for (axis, key) in &w.stops {
-                if let Some(n) = f.observations.get(key).filter(|n| **n > 0.) {
-                    stops.insert(axis.clone(), *n);
+                let n = key.force(f)?;
+                if n > 0. {
+                    stops.insert(axis.clone(), n);
                 }
             }
         }
@@ -556,21 +554,28 @@ fn batch_rejects_partial_reports_even_with_explicit_forces() {
         positions: Map::new(),
         observations: Map::from([
             ("contact_pairs_complete".into(), 1.),
+            ("body_contact_pairs_complete".into(), 1.),
+            ("body:carton:x_mm".into(), 0.),
+            ("body:driver:x_mm".into(), 0.),
+            ("body:bed:x_mm".into(), 0.),
             (push.into(), 1.),
             (support.into(), 0.49),
         ]),
         fault: None,
         joints: vec![],
     };
-    assert!(load_forces(&frame, push, support).is_err());
+    let push = BodyContact::bind(&frame, "carton", "driver").unwrap();
+    let support = BodyContact::bind(&frame, "carton", "bed").unwrap();
+    frame.observations.remove("body_contact_pairs_complete");
+    assert!(load_forces(&frame, &push, &support).is_err());
     frame
         .observations
         .insert("body_contact_pairs_complete".into(), 1.);
-    assert_eq!(load_forces(&frame, push, support).unwrap(), (1., 0.49));
-    frame.observations.remove(push);
-    assert_eq!(load_forces(&frame, push, support).unwrap(), (0., 0.49));
+    assert_eq!(load_forces(&frame, &push, &support).unwrap(), (1., 0.49));
+    frame.observations.remove(push.key());
+    assert_eq!(load_forces(&frame, &push, &support).unwrap(), (0., 0.49));
     frame
         .observations
         .insert("contact_pairs_complete".into(), 0.);
-    assert!(load_forces(&frame, push, support).is_err());
+    assert!(load_forces(&frame, &push, &support).is_err());
 }

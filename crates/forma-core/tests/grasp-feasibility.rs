@@ -175,6 +175,7 @@ impl Physics for Forecast {
             observations.insert(format!("body:{name}:x_mm"), 0.0);
         }
         if self.contacts {
+            observations.insert("contact_pairs_complete".into(), 1.0);
             observations.insert("body_contact_pairs_complete".into(), 1.0);
             observations.insert("body_contact:[\"jaw_a\",\"payload\"]".into(), 1.0);
             observations.insert("body_contact:[\"jaw_b\",\"payload\"]".into(), 1.0);
@@ -294,6 +295,31 @@ fn dynamic_uses_canonical_guard_and_preserves_authority() {
     assert_eq!(e.snapshot(), before);
     assert_eq!(e.snapshot()["status"], "waiting_for_action");
 }
+#[test]
+fn explicit_jaw_forces_without_geometry_coverage_cannot_complete_closure() {
+    struct Incomplete(Forecast);
+    impl Physics for Incomplete {
+        fn step(&mut self, controls: &BTreeMap<String, f64>) -> Result<Feedback, Error> {
+            let mut f = self.0.step(controls)?;
+            f.observations.remove("contact_pairs_complete");
+            Ok(f)
+        }
+    }
+    let (e, c, r, g) = fixture();
+    let before = e.snapshot();
+    let mut engine = Incomplete(Forecast {
+        time: 0.0,
+        fault: false,
+        contacts: true,
+        calls: 0,
+    });
+    let preview =
+        grasp::dynamic_preview(&e, &c, &r, &g, &targets(), &mut engine, &BTreeMap::new()).unwrap();
+    assert_eq!(preview["status"], "preview_action_not_completed");
+    assert_eq!(preview["stages"][2]["status"], "timed_out");
+    assert_eq!(e.snapshot(), before);
+}
+
 #[test]
 fn dynamic_distinguishes_contact_timeout_and_budget() {
     let (e, c, r, g) = fixture();

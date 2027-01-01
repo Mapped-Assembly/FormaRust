@@ -2,6 +2,7 @@
 mod assay;
 mod assembly;
 mod batch;
+mod body_contact;
 mod checkpoint;
 mod cycle;
 pub mod guarded;
@@ -21,6 +22,7 @@ pub use transfer::trial::DeliveryTrial;
 mod transfer_contacts;
 mod truck;
 use crate::Error;
+use body_contact::BodyContact;
 pub use checkpoint::DwellCheckpoint;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -310,10 +312,7 @@ impl BilateralContact {
                 let mut forces = [0.0; 2];
                 for (side, jaws) in self.jaw_groups.iter().enumerate() {
                     for jaw in jaws {
-                        let mut pair = [jaw, object];
-                        pair.sort();
-                        let key = format!("body_contact:{}", serde_json::to_string(&pair).unwrap());
-                        let Some(force) = observed(feedback, &key) else {
+                        let Some(force) = BodyContact::between(feedback, jaw, object) else {
                             return (object.clone(), None);
                         };
                         forces[side] += force;
@@ -380,8 +379,8 @@ struct Clearance {
 struct Leg {
     xyz: [String; 3],
     origin: [f64; 3],
-    drive: String,
-    support: String,
+    drive: BodyContact,
+    support: BodyContact,
     minimum_support: f64,
     travel_key: String,
     started: f64,
@@ -402,12 +401,8 @@ impl Leg {
     }
 
     fn settled(&mut self, f: &Feedback) -> Result<bool, Error> {
-        if observed(f, "body_contact_pairs_complete") != Some(1.)
-            || observed(f, "contact_pairs_complete") != Some(1.)
-        {
-            return Err(fail("Incomplete transfer contacts"));
-        }
-        let force = observed(f, &self.drive).ok_or_else(|| fail("Missing driver contact"))?;
+        let force = self.drive.force(f)?;
+        let support = self.support.force(f)?;
         self.peak = self.peak.max(force);
         self.travel = self
             .position(f)?
@@ -416,9 +411,7 @@ impl Leg {
             .map(|(v, start)| (v - start).powi(2))
             .sum::<f64>()
             .sqrt();
-        Ok(self.peak > 0.
-            && force == 0.
-            && observed(f, &self.support).is_some_and(|v| v >= self.minimum_support))
+        Ok(self.peak > 0. && force == 0. && support >= self.minimum_support)
     }
 }
 
@@ -484,30 +477,21 @@ struct Interactive {
 // Missing contact pairs mean zero only when both geoms are known and the
 // engine reports a complete contact collection. Unknown remains unknown.
 fn observed(feedback: &Feedback, key: &str) -> Option<f64> {
+    if key.starts_with("body_contact:") {
+        return BodyContact::observed(feedback, key);
+    }
     if let Some(value) = feedback.observations.get(key) {
         return Some(*value);
     }
-    let (prefix, encoded) = if let Some(v) = key.strip_prefix("contact:") {
-        ("contact:", v)
-    } else {
-        ("body_contact:", key.strip_prefix("body_contact:")?)
-    };
-    let pair: [String; 2] = serde_json::from_str(encoded).ok()?;
-    if feedback.observations.get("contact_pairs_complete") != Some(&1.0)
-        || key != format!("{prefix}{}", serde_json::to_string(&pair).ok()?)
-        || pair[0] > pair[1]
-        || pair[0] == pair[1]
+    let pair: [String; 2] = serde_json::from_str(key.strip_prefix("contact:")?).ok()?;
+    if feedback.observations.get("contact_pairs_complete") != Some(&1.)
+        || pair[0] >= pair[1]
+        || key != crate::observation::contact_key(&pair[0], &pair[1])
         || pair.iter().any(|g| {
             !feedback
                 .observations
-                .contains_key(&if prefix == "contact:" {
-                    format!("geom:{g}:normal_force_n")
-                } else {
-                    format!("body:{g}:x_mm")
-                })
+                .contains_key(&format!("geom:{g}:normal_force_n"))
         })
-        || (prefix == "body_contact:"
-            && feedback.observations.get("body_contact_pairs_complete") != Some(&1.0))
     {
         return None;
     }
@@ -937,20 +921,12 @@ impl Execution {
                 if let Some(line) = &binding.pipeline {
                     let id = &ids[index];
                     let driver = binding.carrier(id);
-                    let contact = |other: &str| {
-                        crate::observation::contact_key(&body, other).replacen(
-                            "contact:",
-                            "body_contact:",
-                            1,
-                        )
-                    };
+                    let contact = |other: &str| BodyContact::bind(&initial, &body, other);
                     if driver == line.support
                         || driver == body
                         || line.support == body
                         || last.action_id != *id
                         || targets.is_empty()
-                        || observed(&initial, &contact(driver)).is_none()
-                        || observed(&initial, &contact(&line.support)).is_none()
                     {
                         return Err(fail("Invalid pipeline action or contact participant"));
                     }
@@ -959,8 +935,8 @@ impl Execution {
                         Leg {
                             xyz: ["x", "y", "z"].map(|axis| format!("body:{body}:{axis}_mm")),
                             origin: [0.; 3],
-                            drive: contact(driver),
-                            support: contact(&line.support),
+                            drive: contact(driver)?,
+                            support: contact(&line.support)?,
                             minimum_support: line.minimum_support_n,
                             travel_key: format!("body:{body}:travel_mm"),
                             started: 0.,
@@ -1738,15 +1714,7 @@ impl Execution {
             .clearances
             .iter()
             .filter_map(|(body, option)| {
-                let mut pair = [body, &option.obstacle];
-                pair.sort();
-                let key = format!("body_contact:{}", serde_json::to_string(&pair).ok()?);
-                if observed(f, "contact_pairs_complete") != Some(1.)
-                    || observed(f, "body_contact_pairs_complete") != Some(1.)
-                {
-                    return None;
-                }
-                let force = observed(f, &key)?;
+                let force = BodyContact::between(f, body, &option.obstacle)?;
                 let axis = self.axes.iter().find(|a| a.axis_id == option.axis)?;
                 let rate = action.rates.get(&option.axis).unwrap_or(&axis.max_rate);
                 let seconds = (self.controls[&option.axis] - option.target).abs() / rate;
@@ -1945,7 +1913,7 @@ impl Execution {
                 if let Some(leg) = &lane.leg {
                     receipt["leg"] = json!({"start_s":leg.started, "origin_mm":leg.origin,
                         "displacement_mm":leg.travel, "peak_contact_n":leg.peak,
-                        "support_n":observed(&lane.feedback,&leg.support)});
+                        "support_n":leg.support.read(&lane.feedback)});
                 }
                 self.receipts.push(receipt.clone());
                 self.current += 1;

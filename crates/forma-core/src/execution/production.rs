@@ -4,6 +4,7 @@ mod book;
 mod gantry;
 mod machining;
 
+use super::BodyContact;
 use super::{
     fail,
     instance::Position,
@@ -15,7 +16,6 @@ use super::{
 };
 use crate::{
     identifier,
-    observation::contact_key,
     production::{Decision, Order},
     Error,
 };
@@ -34,20 +34,7 @@ fn point(f: &Feedback, id: &str) -> Result<Point, Error> {
     position(f, id).ok_or_else(invalid)
 }
 
-// Bind against the initial complete set so sparse samples cannot turn a
-// misspelled support into a permanently released contact.
-#[derive(Clone)]
-struct Pair(String);
-impl Pair {
-    fn bind(f: &Feedback, a: &str, b: &str) -> Result<Self, Error> {
-        let k = contact_key(a, b).replacen("contact:", "body_contact:", 1);
-        observed(f, &k).ok_or_else(invalid)?;
-        Ok(Self(k))
-    }
-    fn force(&self, f: &Feedback) -> f64 {
-        f.observations.get(&self.0).copied().unwrap_or_default()
-    }
-}
+type Pair = BodyContact;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -206,10 +193,7 @@ impl Production {
         tick: u64,
         boundary: Option<bool>,
     ) -> Result<(), Error> {
-        if !self.running()
-            || observed(f, "contact_pairs_complete") != Some(1.)
-            || observed(f, "body_contact_pairs_complete") != Some(1.)
-        {
+        if !self.running() || !BodyContact::complete(f) {
             return Err(fail("Missing production contact evidence"));
         }
         let step = &self.steps[self.stage];
