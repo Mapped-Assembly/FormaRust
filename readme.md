@@ -1,4 +1,59 @@
-# FormaRust
+![FormaRust — CAD, assembly and simulation. Example 01, Meridian. Three rings and a globe turn inside a fixed brass frame.](docs/meridian/Meridian.webp)
+
+**FormaRust** gives your coding agent the tools to design editable parts, assemble them and run a physics simulation you can control in your browser.
+
+## Send this to your coding agent
+
+Replace the brackets with your idea, or expand an example below for a complete prompt.
+
+```text
+Use https://github.com/Mapped-Assembly/FormaRust to build [a machine].
+Put it in [a setting] and let me control [part of the system].
+
+Model the parts, assemble them and simulate how they move. Test what
+happens when [something goes wrong]. Give me the editable source,
+an offline HTML file I can open in a browser and a way to repeat the test.
+```
+
+## Examples
+
+**01 · Meridian** — [Download the armillary sphere](docs/meridian/Meridian.html?raw=true) · [Inspect the 3D model](docs/meridian/preview.md) · [How it works](docs/meridian/README.md)
+
+Open the HTML file and press **M** to cut motor power. Watch how the off-center moon pulls on the inner ring.
+
+<details>
+<summary>Ask your agent to add a brake to Meridian</summary>
+
+```text
+Use https://github.com/Mapped-Assembly/FormaRust and read docs/meridian/README.md.
+Add a brake to Meridian that I can operate with the B key. Keep the pedestal
+fixed. Apply braking torque to the lunar joint while the other motors run.
+Give me an offline HTML file I can try. Measure how far the joint turns
+before it stops at 1× and 2× speed, then show me how you tested it.
+```
+
+</details>
+
+**02 · Blindspot** — [Drive a forklift through a working warehouse](https://isayahc.github.io/projects/blindspot.html)
+
+[![Drive forklift 07 in Blindspot. The driver brakes as a worker and a loaded cart cross the aisle, then drives on. The highlighted keys show when to accelerate and brake.](docs/blindspot/crossing.gif)](https://isayahc.github.io/projects/blindspot.html)
+
+Click the GIF to take the controls. Choose **Free traffic** and **Manual**, then set **Seed** to `125` to try the same crossing. Drive forklift 07 to Dock 03 with **WASD** and brake with **Space**. Workers and carts keep moving when you stop.
+
+<details>
+<summary>Ask your agent to compare manual and automatic braking</summary>
+
+```text
+Use https://github.com/Mapped-Assembly/FormaRust to build a warehouse
+where I control one forklift. Keep workers and carts moving independently.
+Put a crossing behind a stack of crates. Let me drive the same traffic
+scenario twice, with and without automatic braking. Show the closest
+approach and arrival time for each run. Give me a playable offline HTML file.
+```
+
+</details>
+
+## Getting started
 
 FormaRust is the Rust implementation of Forma for CAD authoring, assembly and simulation. The standalone workspace runs without a legacy CAD installation. [What changed in 0.3.0](docs/release-0.3.0.md) · [Installation and migration](docs/workspace-launcher.md)
 
