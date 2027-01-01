@@ -8,7 +8,7 @@ from math import isfinite
 from pathlib import Path
 from typing import Any
 
-from cover import LAYER, ORIGINAL, RETURNS, validate_exposure, validate_layer
+from cover import FRONT_ADDED, LAYER, REAR_ADDED, face_counts, validate_exposure, validate_layer
 from mesh_index import indexed
 from sweep_evidence import verify_work
 
@@ -35,11 +35,15 @@ def validate(pilot: int, replay: dict[str, Any], trace: dict[str, Any]) -> None:
             or any(not 0 <= bone < SKIN for bone in skin["bones"])
             or [[f["t"], f["stage"], f["phase"]] for f in frames] != trace["commands"]):
         raise ValueError(f"Pilot {pilot} has inconsistent replay data")
-    if (replay.get("return_triangles") != RETURNS
-            or sum(trace["triangles"]) != ORIGINAL[pilot-1]+sum(RETURNS)
-            or any(not extra < front < total for extra, front, total in zip(
-                RETURNS, replay["front_triangles"], trace["triangles"], strict=True))):
-        raise ValueError(f"Pilot {pilot} is missing rigid panels or returns")
+    fronts = replay["front_triangles"]
+    front_total, rear_total = face_counts(pilot-1)
+    if (replay.get("return_triangles") != FRONT_ADDED
+            or replay.get("rear_return_triangles") != REAR_ADDED
+            or sum(fronts) != front_total or sum(trace["triangles"]) != front_total + rear_total
+            or any(type(front) is not int or not a < front < total-b
+                   for a, b, front, total in zip(FRONT_ADDED, REAR_ADDED, fronts,
+                                                 trace["triangles"], strict=True))):
+        raise ValueError(f"Pilot {pilot} is missing rigid panels or extensions")
     validate_exposure(trace["exposure"], len(frames))
     validate_intervals(pilot, frames, trace, replay["intervals"], replay["gap_mm"])
 
@@ -137,7 +141,8 @@ def build(directory: Path, output: Path, partial: bool = False) -> None:
     validate_layer(trace, replay)
     if sha256(raw).hexdigest() != trace["replay_sha256"]:
         raise ValueError("Replay does not match the verified geometry and poses")
-    if (trace["version"] != "aegis363.gait.v3" or len(pilots) != 2
+    if (trace["version"] != "aegis363.gait.v4" or trace["baseline"] != "#386"
+            or len(pilots) != 2
             or trace["gap_order"] != RULES or trace["required_gap_mm"] != 2
             or trace["armor_thickness_mm"] != 1 or len(trace["armor_units"]) != SKIN
             or trace["skin_unit"] != SKIN):

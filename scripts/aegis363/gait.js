@@ -115,12 +115,13 @@ function render(frame) {
       project(i, x*m[0]+y*m[1]+z*m[2]+m[3],
         x*m[4]+y*m[5]+z*m[6]+m[7], x*m[8]+y*m[9]+z*m[10]+m[11]);
     }
-    // The added guards end each front stream, before any rear faces.
-    // Preserve the recorded transforms and original surface order.
+    // Each half ends with its own extensions. Removing just those faces
+    // preserves the #386 side guards in the matching pilot and pose.
     const end=fit==="rear" ? 0 : 9*pilot.front_triangles[id];
     const from=end-9*pilot.return_triangles[id];
+    const rearFrom=fit==="front" ? v.length : v.length-9*pilot.rear_return_triangles[id];
     for (let i=0; i<v.length; i+=9) {
-      const guard=i>=from && i<end;
+      const guard=(i>=from && i<end) || i>=rearFrom;
       if (guard && layers==="original") continue;
       triangle(projected,i,i+3,i+6,guard && !inspecting ? returnColor : palette[id]);
     }
@@ -173,6 +174,19 @@ function plot(frame) {
   $("drop").textContent=(frames[0].bones[0][1]-frame.bones[0][1]).toFixed(1)+" mm";
 }
 
+// Weight each ray equally. Averaging per-pose percentages would overweight
+// squats and other views where the pilot presents a smaller silhouette.
+function summarize(samples,view) {
+  const totals={samples:0,before_rigid:0,after_rigid:0,backed:0,uncovered:0};
+  for (const {views} of samples) {
+    const sources=view==="all" ? Object.values(views) : [views[view]];
+    for (const v of sources) {
+      for (const k in totals) totals[k]+=v[k];
+    }
+  }
+  return totals;
+}
+
 // Use the fixed native sample grid, independent of canvas pixels and zoom.
 // Free orbit shows the aggregate of all six directions, never a nearest view.
 function exposure() {
@@ -180,23 +194,27 @@ function exposure() {
   $("exposure").hidden=!locked;
   $("partialNote").hidden=locked;
   if (!locked) return;
-  const {views,pitch_mm}=pilot.exposure[index];
-  const sources=direction==="all" ? Object.values(views) : [views[direction]];
-  const total=key=>sources.reduce((sum,v)=>sum+v[key],0);
-  const rays=total("samples");
-  const percent=value=>rays ? (100*value/rays).toFixed(1)+"%" : "—";
+  const scope=$("scope").value;
+  const current=pilot.exposure[index];
+  const samples=scope==="pose" ? [current] : scope==="all" ? pilot.exposure :
+    pilot.exposure.filter((_,i)=>frames[i].stage===frames[index].stage);
+  const {samples:rays,before_rigid:before,after_rigid:after,backed,uncovered}=summarize(samples,direction);
+  const percent=value=>(100*value/rays).toFixed(1)+"%";
   const old=layers==="original", full=layers==="flex";
-  const rigid=total(old?"before_rigid":"after_rigid");
-  const backed=full ? total("backed") : 0;
-  const exposed=total(old?"before_exposed":full?"uncovered":"after_exposed");
-  $("rayCount").textContent=rays.toLocaleString("en-US")+" skin rays · "+pitch_mm+" mm grid · this pose";
-  $("rigidCount").textContent=percent(rigid);
-  $("backedCount").textContent=percent(backed);
+  const added=old ? 0 : after-before;
+  const flex=full ? backed : 0;
+  const exposed=full ? uncovered : rays-before-added;
+  const label=scope==="stage" ? frames[index].stage : scope==="all" ? samples.length+" poses" : "Pose "+(index+1);
+  $("rayCount").textContent=rays.toLocaleString("en-US")+" rays · "+current.pitch_mm+" mm grid · "+label;
+  $("rigidCount").textContent=percent(before);
+  $("addedCount").textContent=percent(added);
+  $("backedCount").textContent=percent(flex);
   $("openCount").textContent=exposed.toLocaleString("en-US");
   $("openCount").classList.toggle("exposed",exposed>0);
-  $("rigidBar").style.width=100*rigid/rays+"%";
-  $("flexBar").style.width=100*backed/rays+"%";
-  $("gain").textContent=percent(total("before_rigid"))+" → "+percent(total("after_rigid"));
+  $("rigidBar").style.width=100*before/rays+"%";
+  $("addedBar").style.width=100*added/rays+"%";
+  $("flexBar").style.width=100*flex/rays+"%";
+  $("gain").textContent="Rigid "+percent(before)+" → "+percent(after);
 }
 
 function orientation(view) {
@@ -215,16 +233,13 @@ function displayState() {
   controls("layers").forEach(b=>b.setAttribute("aria-pressed",b.id===layers));
   $("clearance").hidden=!covered;
   $("comparison").hidden=covered;
-  const rear=fit==="rear";
-  $("guards").hidden=rear;
-  $("flex").textContent=rear?"Rear + flex":"Guards + flex";
-  $("mode").textContent=covered ? $("flex").textContent : layers==="original"?"Previous plates":"Guards only";
+  $("mode").textContent=covered ? $("flex").textContent : layers==="original"?"Previous · #386":"Extended rigid";
   if (!skinVisible) $("mode").textContent+=" · Pilot hidden";
   $("mode").classList.toggle("warm",!covered);
   $("arms").setAttribute("aria-pressed",skinVisible);
   $("arms").textContent=skinVisible?"Pilot visible":"Pilot hidden";
   $("flexKey").hidden=!covered || !skinVisible;
-  $("guardKey").hidden=layers==="original" || fit==="rear";
+  $("guardKey").hidden=layers==="original";
 }
 
 function highlight(on, pair) {
@@ -324,7 +339,6 @@ controls("pilots").forEach((b,i)=>b.onclick=()=>select(i));
 $("fit").hidden=!pilots[0].partial;
 controls("fit").forEach(b=>b.onclick=()=>{
   fit=b.dataset.fit;
-  if (fit==="rear" && layers==="guards") layers="original";
   $("view").value=direction="all";
   yaw=fit==="rear" ? Math.PI-.61 : .61;
   select(selectedPilot);
@@ -362,12 +376,14 @@ function placeLayers() {
 compactLayout.addEventListener("change",placeLayers);
 placeLayers();
 controls("layers").forEach(b=>b.onclick=()=>{
+  play(false);
   layers=b.id;
   skinVisible=true;
   displayState();
   show(index);
 });
 $("view").onchange=e=>orientation(e.target.value);
+$("scope").onchange=exposure;
 $("profile").onclick=()=>{
   play(false);
   orientation(direction==="+x"?"-x":"+x");

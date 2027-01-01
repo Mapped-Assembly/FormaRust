@@ -1,7 +1,6 @@
 //! Rigid side returns belong to the front panels, including during
 //! insertion. Each one folds back toward its mate in the standing frame.
-//! The hip, collar and thighs rely on the continuous flexible layer at
-//! their margins to preserve clearance during deep flexion.
+//! These are the #386 baseline guards for all coverage comparisons.
 use crate::{Tri, V};
 pub(super) fn add(pilot: usize, unit: usize, mesh: &[Tri]) -> Vec<Tri> {
     let k = if unit >= 11 { unit - 6 } else { unit };
@@ -37,27 +36,8 @@ pub(super) fn add(pilot: usize, unit: usize, mesh: &[Tri]) -> Vec<Tri> {
         }
         // Pick an outboard supporting edge of the XY convex hull. Extrude
         // that edge laterally before folding in Z to clear the source relief.
-        let center = *mesh
-            .iter()
-            .flatten()
-            .max_by(|a, b| (sign * a[0]).total_cmp(&(sign * b[0])))
-            .unwrap();
-        let x = sign * center[0] + flare;
-        let edge = |side: f64| {
-            let slope = |p: &V| sign * (center[0] - p[0]) / (side * (p[1] - center[1]));
-            mesh.iter()
-                .flatten()
-                .filter(|p| side * (p[1] - center[1]) > 1e-5)
-                .min_by(|a, b| slope(a).total_cmp(&slope(b)))
-                .copied()
-        };
-        let (bottom, top) = (edge(-1.), edge(1.));
-        let mut prev =
-            if top.map_or(0., |p| p[1] - center[1]) > bottom.map_or(0., |p| center[1] - p[1]) {
-                [center, top.expect("upper rim")]
-            } else {
-                [bottom.expect("lower rim"), center]
-            };
+        let mut prev = support(mesh, 0, sign);
+        let x = (sign * prev[0][0]).max(sign * prev[1][0]) + flare;
         let rim = prev.map(|[_, y, z]| [sign * (x - 4.), y, z]);
         out.extend([[prev[0], rim[0], rim[1]], [prev[0], rim[1], prev[1]]]);
         prev = rim;
@@ -72,4 +52,29 @@ pub(super) fn add(pilot: usize, unit: usize, mesh: &[Tri]) -> Vec<Tri> {
         }
     }
     out
+}
+
+/// An edge of the XY convex hull at an X or Y extremum. Choose the
+/// longer projected span when the extreme vertex has two neighbors.
+pub(super) fn support(mesh: &[Tri], axis: usize, side: f64) -> [V; 2] {
+    let other = 1 - axis;
+    let center = *mesh
+        .iter()
+        .flatten()
+        .max_by(|a, b| (side * a[axis]).total_cmp(&(side * b[axis])))
+        .unwrap();
+    let edge = |d: f64| {
+        let slope = |p: &V| side * (center[axis] - p[axis]) / (d * (p[other] - center[other]));
+        mesh.iter()
+            .flatten()
+            .filter(|p| d * (p[other] - center[other]) > 1e-5)
+            .min_by(|a, b| slope(a).total_cmp(&slope(b)))
+            .copied()
+    };
+    let (b, t) = (edge(-1.), edge(1.));
+    if t.map_or(0., |p| p[other] - center[other]) > b.map_or(0., |p| center[other] - p[other]) {
+        [center, t.expect("upper rim")]
+    } else {
+        [b.expect("lower rim"), center]
+    }
 }

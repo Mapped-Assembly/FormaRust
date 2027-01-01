@@ -7,7 +7,7 @@ from math import isclose, isfinite
 from pathlib import Path
 from typing import Any
 
-from cover import LAYER, ORIGINAL, RETURNS, validate_layer
+from cover import LAYER, face_counts, validate_layer
 from mesh_index import indexed
 from sweep_evidence import verify_work
 
@@ -165,7 +165,8 @@ def build(directory: Path, output: Path) -> None:
             verify_run(run, trace["trials"][2*p+i], p+1, first, pilot["panels"])
         if (set(pilot["panels"]) != PANELS or not all(pilot["panels"].values())
                 or len(pilot["skin"]) != 9 * LAYER["faces"]
-                or sum(map(len, pilot["panels"].values())) != 9 * (ORIGINAL[p]+sum(RETURNS))):
+                or any(sum(len(pilot["panels"][f"{unit}-{side}"]) for unit in UNITS) != 9*count
+                       for side, count in zip(("front", "rear"), face_counts(p), strict=True))):
             raise ValueError(f"Missing or duplicated geometry for pilot {p+1}")
         pilot["panels"] = {key: indexed(mesh) for key, mesh in pilot["panels"].items()}
         pilot["skin"] = indexed(pilot["skin"])

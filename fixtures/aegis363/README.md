@@ -8,7 +8,7 @@ inputs for a separate two-pilot continuous gait test and offline replay.
 Every interval checks all 136 pairs of armor units and each unit against
 the complete skin with its protective layer during walk, sprint, squat and
 transitions. The [coverage audit](GAIT.md#protective-coverage) compares the
-original plate fit, extended plates and full suit from six directions.
+#386 guards, extended rigid plates and full suit from six directions.
 The [full suit regression](ASSEMBLY.md) installs all 34 halves on each
 pilot, tests blocked motion and recovery for each panel and checks both
 installation orders. The same geometry drives the three gait configurations.

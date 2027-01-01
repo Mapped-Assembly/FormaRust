@@ -1,11 +1,14 @@
 //! Acceptance 01, corrected fit. Every segment needs two positive proofs.
 mod assembly;
+mod bracers;
 mod coverage;
 mod evidence;
 mod fit;
+mod greaves;
 mod independent;
 mod limbs;
 mod neighbors;
+mod plates;
 mod returns;
 mod sequence;
 mod visibility;
