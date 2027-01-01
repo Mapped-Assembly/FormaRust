@@ -1,0 +1,71 @@
+{
+  "head_sha": "5ae94f9b9aaf2300f8501ea020d4734cf43c1fed",
+  "events": {
+    "push": {
+      "elapsed_s": 2901,
+      "first_failure_s": null,
+      "longest_chain": {
+        "run_id": 53067418825,
+        "attempt": 1,
+        "path": ".github/workflows/execution.yml",
+        "runner_s": 2895,
+        "jobs": [
+          "physics",
+          "offline-resume"
+        ]
+      },
+      "queue_s": 9,
+      "runner_s": 4784,
+      "build_s": 218,
+      "test_s": 3944,
+      "upload_s": 53,
+      "other_s": 569,
+      "warnings": [],
+      "run_ids": [
+        53067418825,
+        53067418792,
+        53067418788
+      ]
+    },
+    "pull_request": {
+      "elapsed_s": 2991,
+      "first_failure_s": null,
+      "longest_chain": {
+        "run_id": 53067445962,
+        "attempt": 1,
+        "path": ".github/workflows/execution.yml",
+        "runner_s": 2985,
+        "jobs": [
+          "physics",
+          "offline-resume"
+        ]
+      },
+      "queue_s": 2865,
+      "runner_s": 12229,
+      "build_s": 2145,
+      "test_s": 8506,
+      "upload_s": 191,
+      "other_s": 1387,
+      "warnings": [],
+      "run_ids": [
+        53067446122,
+        53067446073,
+        53067446032,
+        53067446019,
+        53067445992,
+        53067445982,
+        53067445962,
+        53067445957,
+        53067445954,
+        53067445930,
+        53067445927,
+        53067445926,
+        53067445910
+      ]
+    }
+  },
+  "combined_runner_s": 17013,
+  "phase_method": "Step-name estimates. Mixed steps charged once. Other includes setup and gaps.",
+  "source": "GitHub Actions, PR #417 before scheduling changes",
+  "queue_method": "Sum of job start minus creation times. Includes parallel waits."
+}

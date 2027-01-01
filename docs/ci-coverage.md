@@ -1,0 +1,111 @@
+# CI coverage and duplicate runs
+
+The comparison point for [#419](https://github.com/Mapped-Assembly/FormaRust/issues/419) is
+[`dev` at 08b1e49](https://github.com/Mapped-Assembly/FormaRust/tree/08b1e492906108d00dfca9b682bfb2398aa9d7da/.github/workflows).
+That revision has 21 workflows, 33 jobs before matrix expansion and 352 steps, including
+75 uploads. The rollout adds three read-only overlap checks and evidence checks.
+The original workflow definitions remain available at that commit.
+All PR checks still run on the merge candidate, including PR-only jobs and steps.
+
+## Which runs can supersede one another?
+
+| Event | Scheduling |
+|---|---|
+| First PR attempt | A workflow shares a group only with its own PR number. A newer invocation cancels obsolete work. Different PRs, including forks with identical branch names, have separate groups. |
+| First feature push followed by a matching PR to dev | Only `validate`, `physics` and `authoring` can be displaced. Each has its own workflow-specific group keyed to the particular push run ID. The PR runs the complete job. |
+| Direct push with no matching PR, changed merge tree, unavailable evidence | The push runs independently. No waiting for a future PR. |
+| Default branch, dev, main, protected ref, release/*, tag, manual dispatch, schedule or rerun | Isolated from takeover. The existing release synchronization lock remains in place. |
+
+The overlap job checks out the actual merge with both parents. It compares the head
+and merge **Git trees** and verifies the PR number, head and base, source repository,
+branch and live merge SHA. It queries GitHub with read access for exactly one
+in-progress first push attempt of the same workflow created at most 120 seconds before
+the PR run. The window limits stale matches and adds no delay. Reopening an old PR,
+multiple matches, a changed base, a fork or an API failure leaves work separate.
+GitHub controls queue order. If the push already finished or it becomes visible late,
+both runs can still execute.
+
+Only a matching PR job requests cancellation in the push job's group. The push
+cannot cancel the PR. A displaced push shows a cancellation. Its status is never
+copied to the PR. Inspect the PR result and evidence for the merge commit. A
+cancelled or failed PR has no passing substitute. Offline resume still requires a
+successful physics producer and runs in a clean VM. No rollout step writes to the
+Actions API or imports a test verdict from another event.
+
+For an uncoalesced comparison, set the repository variable `FORMA_CI_FULL=true`
+before triggering new runs. This isolates run IDs, disables the probes and keeps the
+new evidence checks. Reruns are also isolated. For rollback, revert the rollout
+commit and retain any newer acceptance additions. Do not replace workflows that
+have since gained new coverage with historical files.
+
+## Inventory and actual coverage
+
+[baseline.json](../scripts/ci/baseline.json) records events, branch and path filters,
+job names, dependencies, OS, matrix dimensions, profiles, fixtures, controls,
+step descriptions and expected artifacts. Each workflow has a digest covering
+the complete YAML, including unnamed commands and conditions. A matrix job's
+status uses the listed name plus the matrix values. The inventory describes
+what should run. Use job results and artifacts to establish what actually ran.
+
+- [projects.json](../scripts/ci/projects.json) pins 44 project IDs and 107 invalid
+  inputs from the [#417 build](https://github.com/Mapped-Assembly/FormaRust/actions/runs/53067445962)
+  and [#415 installed release](https://github.com/Mapped-Assembly/FormaRust/actions/runs/53051047778).
+  Each producer checks its own completed report against that manifest and its
+  own revision. Duplicate IDs, changed verdicts, missing controls and broken
+  native, headless WASM or Three.js comparisons fail. Keep the original verifiers
+  for diagnostics, byte checks and negative-control behavior. Compare any future
+  shards only after merging and checking for duplicate evidence.
+- [physics.json](../scripts/ci/physics.json) pins 13 trajectory IDs and 21 V3 replay IDs.
+  The original first-parent diff and [sparse inputs](ci-checkout.md) still select
+  replay. The `execution-coverage` artifact ties run, attempt and tested revision
+  to the native and WASM summaries. A PR that exits the replay step early records
+  `not-selected`, a push records `push`, and `selected` requires both verified
+  replay summaries. Missing evidence never proves execution. Failure logs and
+  the existing diagnostic uploads remain available.
+
+Run the contract tests from the repository root with Python 3.11+, Node 20+,
+Git and Bash. The JavaScript test evaluates the workflow expressions with
+GitHub's parser. The Python tests exercise actual Git path selection and
+negative controls without launching a duplicate simulation.
+
+```bash
+python -m pip install PyYAML==6.0.3
+npm ci --prefix scripts/ci --ignore-scripts --no-audit --no-fund
+python scripts/ci/inventory.py
+python -m unittest discover -s scripts/ci -v
+node scripts/ci/test_scheduler.mjs
+```
+
+When a workflow changes, review the trigger, OS, command and evidence differences.
+Update the scope annotations in `inventory.py` for new jobs. Regenerate with
+`python scripts/ci/inventory.py --write` and review the JSON diff before committing.
+For new project families, verify both full producer reports, add cases, expected
+outcomes and rejection IDs explicitly and update the count tests. Never infer
+expected coverage from a partial candidate report. Keep runtime checks enabled
+when changing the scheduling policy.
+
+## Measure a revision
+
+Use an authenticated read-only GitHub CLI and a full PR **head** SHA. The
+snapshot is optional and lets a reviewer repeat the calculation offline.
+
+```bash
+head_sha=$(gh pr view 417 --repo Mapped-Assembly/FormaRust --json headRefOid --jq .headRefOid)
+python scripts/ci/timings.py "$head_sha" --save-snapshot /tmp/forma-actions.json > /tmp/forma-timings.json
+python scripts/ci/timings.py "$head_sha" --snapshot /tmp/forma-actions.json
+```
+
+The collector reads paginated run and job data for both push and PR events,
+including earlier attempts. Check warnings and run IDs before comparing.
+A head used for several branches or PRs includes every matching run.
+Elapsed time runs from the first creation to the last update per event.
+Queue time sums creation-to-start across jobs, so parallel waits overlap.
+The longest dependency chain uses active job seconds along `needs` edges
+and the slowest matrix leg. First failure uses the earliest observed failure
+completion, even on a later successful retry. Phase durations are estimates
+by step name. Mixed steps count once. Runner seconds are unweighted.
+
+The [#417 historical example](../scripts/ci/timing-example.json) totals 17,013
+runner seconds across both events. Its PR finished in 2,991 seconds. The
+4,784 push seconds include setup and unique work. Measure savings on matched
+revisions, including failures and queue time, before reporting an improvement.

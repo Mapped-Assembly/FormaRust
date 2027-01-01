@@ -1,7 +1,47 @@
 name: Rust core
 on: [push, pull_request]
+concurrency:
+  group: forma-ci-${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && format('pr-{0}', github.event.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.number && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' }}
+
 jobs:
+  overlap:
+    name: Check ci push overlap
+    if: github.event_name == 'pull_request' && github.run_attempt == '1' && github.base_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository && vars.FORMA_CI_FULL != 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      push: ${{ steps.match.outputs.push }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - name: Identify an equivalent active push
+        id: match
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/overlap.py
+
   validate:
+    needs: overlap
+    if: "!cancelled()"
+    concurrency:
+      # Only first-attempt feature pushes can be displaced. A PR always runs.
+      group: >-
+        forma-ci-job-${{
+          github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' &&
+          ((github.event_name == 'push' && github.ref_type == 'branch' && !github.ref_protected &&
+            github.ref_name != 'dev' && github.ref_name != 'main' && github.ref_name != github.event.repository.default_branch &&
+            !startsWith(github.ref_name, 'release/') && format('push-{0}', github.run_id)) ||
+           (github.event_name == 'pull_request' && needs.overlap.result == 'success' &&
+            needs.overlap.outputs.push && format('push-{0}', needs.overlap.outputs.push))) ||
+          format('private-{0}', github.run_id) }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' && needs.overlap.outputs.push != '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,6 +67,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Check CI coverage and scheduling controls
+        run: |
+          python -m pip install --target "$RUNNER_TEMP/ci-tools" PyYAML==6.0.3
+          export PYTHONPATH="$RUNNER_TEMP/ci-tools"
+          python scripts/ci/inventory.py
+          python -m unittest discover -s scripts/ci -v
+          npm ci --prefix scripts/ci --ignore-scripts --no-audit --no-fund
+          node scripts/ci/test_scheduler.mjs
       - name: Run Aegis 11 mesh regression and trajectory controls (#363)
         env:
           AEGIS363_OUT: ${{ runner.temp }}/aegis363
