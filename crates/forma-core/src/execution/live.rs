@@ -9,8 +9,11 @@ pub use fork::fork_checkpoint;
 pub(super) use fork::Fork;
 
 const SCHEMA: &str = "forma.scene-package/2";
-const CARTESIAN: &str = "interactive-cartesian/1";
-const PROGRAM: &str = "interactive-program/1";
+mod profile;
+pub(crate) use profile::Profile;
+#[cfg(test)]
+mod profile_tests;
+
 /// Inclusive solver budget for a supported live checkpoint.
 pub const MAX_TICKS: u64 = 100_000;
 /// Legacy standalone input order, retained for the four-buffer WASM API.
@@ -39,7 +42,7 @@ struct Move {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Cursor {
-    profile: String,
+    pub(crate) profile: Profile,
     engine: String,
     spec: u32,
     target: Value,
@@ -301,13 +304,9 @@ impl Cursor {
                 "Inventory requires an exclusive pinned instance workcell",
             ));
         }
-        for p in super::sequence::PROFILES {
-            if config.get(p.input).is_some() != (cursor.profile == p.profile) {
-                return Err(fail(&format!("Invalid {} profile", p.inventory)));
-            }
-        }
+        cursor.profile.check_configuration(&config)?;
         let program = config.get("live_program").is_some();
-        if program != (cursor.profile == PROGRAM)
+        if program != (cursor.profile == Profile::Program)
             || program != cursor.program.is_some()
             || program
                 && (world_sha256.is_none()
@@ -320,7 +319,7 @@ impl Cursor {
         {
             return Err(fail("Invalid gantry program checkpoint"));
         }
-        if cursor.profile == CARTESIAN
+        if cursor.profile == Profile::Cartesian
             && (cursor.remainder != 0.
                 || world_sha256.is_none()
                 || !cursor.target.is_null()
@@ -359,34 +358,7 @@ impl Cursor {
         }) {
             return Err(fail("Invalid or duplicate checkpoint request"));
         }
-        let factory_profile = self.factory.is_some();
-        if self.profile
-            != (if self.program.is_some() {
-                PROGRAM
-            } else if self.target.is_null() {
-                CARTESIAN
-            } else if self
-                .inventory
-                .as_ref()
-                .is_some_and(|v| v.get("transfer").is_some())
-            {
-                "interactive-transfer/1"
-            } else if self
-                .inventory
-                .as_ref()
-                .is_some_and(|v| v.get("batch").is_some())
-            {
-                "interactive-batch/1"
-            } else if let Some(inv) = &self.inventory {
-                super::sequence::PROFILES
-                    .iter()
-                    .find(|p| inv.get(p.inventory).is_some())
-                    .map_or("interactive-inventory/1", |p| p.profile)
-            } else if factory_profile {
-                "interactive-factory/1"
-            } else {
-                "interactive-position/1"
-            })
+        if self.profile != Profile::from_fields(self)?
             || self
                 .factory
                 .as_ref()
@@ -477,7 +449,7 @@ impl Cursor {
         if actual == self.integration {
             return Ok(&self.integration);
         }
-        if self.profile == CARTESIAN
+        if self.profile == Profile::Cartesian
             && self.stock.is_some()
             && free_body_roundoff(&self.integration, actual, model, velocity, warmstart)
         {
@@ -579,24 +551,7 @@ impl Execution {
             world_sha256,
             lineage: session.lineage.clone(),
             program: session.program.as_ref().map(|p| p.snapshot()),
-            profile: if session.program.is_some() {
-                PROGRAM
-            } else if target.is_null() {
-                CARTESIAN
-            } else if session.transfer.is_some() {
-                "interactive-transfer/1"
-            } else if session.batch.is_some() {
-                "interactive-batch/1"
-            } else if let Some(sequence) = &session.sequence {
-                sequence.profile()
-            } else if session.inventory.is_some() {
-                "interactive-inventory/1"
-            } else if session.production.is_some() {
-                "interactive-factory/1"
-            } else {
-                "interactive-position/1"
-            }
-            .into(),
+            profile: Profile::from_session(session),
             stock: session.stock.as_ref().map(|s| s.snapshot()),
             inventory: session.inventory_snapshot(),
             factory: session.production.as_ref().map(|f| f.snapshot()),
@@ -754,7 +709,7 @@ impl Execution {
     }
 
     fn replay_moves(&mut self, cursor: &Cursor, engine: &mut impl Physics) -> Result<(), Error> {
-        let cartesian = cursor.profile == CARTESIAN;
+        let cartesian = cursor.profile == Profile::Cartesian;
         for (index, m) in cursor.moves.iter().enumerate() {
             if cartesian {
                 // Only idle samples may bridge a gap before the next request.
