@@ -4,6 +4,7 @@ mod journal;
 mod plan;
 mod sensors;
 
+use super::stage::StageDecision;
 use super::BodyContact;
 use super::{
     fail,
@@ -231,12 +232,13 @@ impl Router {
         } else {
             None
         };
-        self.trace.push(
+        let stage = StageDecision::new(done, self.settled >= self.required);
+        self.trace.push(stage.record(
             json!({"phase":phase,"tick":tick,"stage":self.stage,"operator":load.operator,
-            "lot":load.lot,"verified":cause.is_none(),"cause":cause,"retry":self.retry,
-            "motion":if done{"completed"}else{"timed_out"},"obstruction_n":obstruction,
+            "lot":load.lot,"cause":cause,"retry":self.retry,
+            "obstruction_n":obstruction,
             "settled_ticks":self.settled,"loads":self.loads,"clamp_n":clamp_n}),
-        );
+        ));
         self.settled = 0;
         // The retry changes only the contacting gate. A failed retry leaves
         // the original lot and tool claim intact on the same solver clock.
@@ -249,7 +251,7 @@ impl Router {
             }
             return Ok(());
         }
-        if cause.is_some() {
+        if !stage.verified() {
             self.status = "blocked";
             return Ok(());
         }

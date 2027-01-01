@@ -99,3 +99,31 @@ fn only_a_continuously_loaded_gate_can_retry_at_timeout() {
         }
     }
 }
+
+#[test]
+fn settled_loads_cannot_verify_a_timed_out_stage() {
+    let (mut batch, mut inv, mut f) = line();
+    f.positions = batch.goal().clone();
+    for (load, w) in batch.program.loads.iter().zip(&batch.evidence) {
+        for (axis, value) in ["x", "y", "z"].into_iter().zip(load.destination_mm) {
+            f.observations
+                .insert(format!("body:{}:{axis}_mm", load.payload), value);
+        }
+        f.observations.insert(w.push.key().into(), 3.);
+        f.observations.insert(w.support.key().into(), 3.);
+    }
+    batch.sample(&f, &mut inv, 1, None).unwrap();
+    for w in &batch.evidence {
+        f.observations.remove(w.push.key());
+    }
+    for tick in 2..=92 {
+        batch
+            .sample(&f, &mut inv, tick, (tick == 92).then_some(false))
+            .unwrap();
+    }
+    let row = &batch.trace[0];
+    assert_eq!(batch.status, "blocked");
+    assert_eq!(row["motion"], "timed_out");
+    assert_eq!(row["verified"], false);
+    assert_eq!(row["physical_verified"], true);
+}

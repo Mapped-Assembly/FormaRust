@@ -3,6 +3,7 @@
 mod chemistry;
 mod instruments;
 
+use super::stage::StageDecision;
 use super::BodyContact;
 use super::{
     fail,
@@ -403,6 +404,7 @@ impl Analyzer {
         let Some(completed) = boundary else {
             return Ok(());
         };
+        let mut stage = StageDecision::new(completed, self.settled >= self.required);
         let mut cause = if !completed {
             Some("motion timeout".to_owned())
         } else if self.settled < self.required {
@@ -411,8 +413,7 @@ impl Analyzer {
             None
         };
         let mut row = json!({"stage":self.trace.len(),"phase":self.phase,"tick":tick,"lane":self.lane,
-            "round":self.round,"settled_ticks":self.settled,
-            "motion":if completed{"completed"}else{"timed_out"}});
+            "round":self.round,"settled_ticks":self.settled});
         // A local pressure or stroke failure holds only the affected sample.
         // Record it in this row even when the other benches can continue.
         let mut local_failure = None;
@@ -435,6 +436,7 @@ impl Analyzer {
             }
         } else {
             if self.stations.iter().any(|s| s.settled < self.required) {
+                stage = stage.require(false);
                 cause.get_or_insert("meter not home".into());
             }
             if cause.is_none() {
@@ -455,9 +457,9 @@ impl Analyzer {
             row["bottles"] = json!(self.bottles);
         }
         let verdict = cause.as_deref().or(local_failure);
-        row["verified"] = json!(verdict.is_none());
+        stage = stage.require(local_failure.is_none());
         row["cause"] = json!(verdict);
-        self.trace.push(row);
+        self.trace.push(stage.record(row));
         if let Some(why) = cause {
             for s in &mut self.stations {
                 if !s.assay.accepted() {

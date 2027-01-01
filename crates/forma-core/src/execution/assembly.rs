@@ -4,6 +4,7 @@ mod plan;
 #[cfg(test)]
 mod tests;
 
+use super::stage::StageDecision;
 use super::BodyContact;
 use super::{
     fail,
@@ -435,17 +436,17 @@ impl Assembly {
         } else {
             None
         };
-        let verified = cause.is_none();
-        let mut row = json!({"stage":self.stage,"phase":phase,"tick":tick,"verified":verified,
-            "motion":if completed{"completed"}else{"timed_out"},"cause":cause,"settled_ticks":self.settled,
+        let stage = StageDecision::new(completed, self.settled >= self.required_samples);
+        let mut row = json!({"stage":self.stage,"phase":phase,"tick":tick,
+            "cause":cause,"settled_ticks":self.settled,
             "lift_mm":m.lift_mm,"frame_support_n":m.frame_support_n,"load_n":m.load_n,
             "aligned":m.aligned,"retained":m.retained});
         if phase == Proof {
             row["joints"] = json!(self.joints);
             row["seats"] = json!(self.seats);
         }
-        self.trace.push(row);
-        if !verified {
+        self.trace.push(stage.record(row));
+        if !stage.verified() {
             self.status = "blocked";
         } else if phase == Return {
             self.assemble(tick)?;

@@ -136,6 +136,7 @@ impl Sequence {
 
     pub(super) fn verify(&self, state: &Value, running: bool, has_tail: bool) -> Result<(), Error> {
         let mut replay = self.snapshot();
+        super::stage::match_legacy_trace(&mut replay, state, self.descriptor().inventory);
         // Older process/1 archives predate both window start fields. Compare
         // their entire original trace against the newly adjudicated replay.
         if matches!(self, Self::Process(_))

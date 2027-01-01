@@ -1,4 +1,5 @@
 use super::*;
+use crate::execution::stage::StageDecision as Verdict;
 
 fn recipe() -> Recipe {
     let lot = |id: &str, unit: &str, quantity: u64| {
@@ -40,12 +41,18 @@ fn check(ledger: &Ledger) -> Value {
 fn measured_conversion_preserves_nested_manifest_and_leaves_waste_onsite() {
     let mut l = Ledger::new(recipe()).unwrap();
     assert_eq!(l.raw_width_mm(), 400.);
-    assert!(l.cut(1, 4990., 390., true).unwrap());
+    assert!(l
+        .cut(1, 4990., 390., Verdict::new(true, true))
+        .unwrap()
+        .verified());
     let s = check(&l);
     assert_eq!(s["cloth_mg"], 4_865_250);
     assert_eq!(s["trim_mg"], 124_750);
     assert_eq!(s["yield_ppm"], 975_000);
-    assert!(l.wrap(2, 2050., 2000., true).unwrap());
+    assert!(l
+        .wrap(2, 2050., 2000., Verdict::new(true, true))
+        .unwrap()
+        .verified());
     let s = check(&l);
     assert_eq!(s["film_waste_mm"], 50);
     assert_eq!(s["reservations"], json!(["tag", "card", "base", "work"]));
@@ -76,7 +83,10 @@ fn rounding_leaves_a_conserved_remainder_and_replay_rejects_extra_mass() {
     r.raw_width_mm = 4;
     r.min_cloth_mg = 11;
     let mut l = Ledger::new(r).unwrap();
-    assert!(l.cut(1, 2.9, 1.9, true).unwrap());
+    assert!(l
+        .cut(1, 2.9, 1.9, Verdict::new(true, true))
+        .unwrap()
+        .verified());
     let s = check(&l);
     assert_eq!(s["cloth_mg"], 11);
     assert_eq!(s["trim_mg"], 10);
@@ -100,7 +110,10 @@ fn failed_short_and_overdrawn_passes_only_scrap_consumed_yarn() {
         (5001., 392., true, 5_000_000),
     ] {
         let mut l = Ledger::new(recipe()).unwrap();
-        assert!(!l.cut(1, feed, width, complete).unwrap());
+        assert!(!l
+            .cut(1, feed, width, Verdict::new(complete, true))
+            .unwrap()
+            .verified());
         let s = check(&l);
         assert_eq!(s["scrap_mg"], scrap);
         assert_eq!(s["cloth_mg"], 0);
@@ -112,8 +125,8 @@ fn failed_short_and_overdrawn_passes_only_scrap_consumed_yarn() {
                 "UNQUALIFIED_CUT"
             }
         );
-        assert!(l.wrap(2, 2000., 2000., true).is_err());
-        assert!(l.cut(2, 5000., 392., true).is_err());
+        assert!(l.wrap(2, 2000., 2000., Verdict::new(true, true)).is_err());
+        assert!(l.cut(2, 5000., 392., Verdict::new(true, true)).is_err());
         assert_eq!(s, l.snapshot());
     }
 }
@@ -129,8 +142,14 @@ fn unqualified_wrap_preserves_partial_work_and_unused_packaging() {
         (6100., 6100., true, 0),
     ] {
         let mut l = Ledger::new(recipe()).unwrap();
-        assert!(l.cut(1, 5000., 392., true).unwrap());
-        assert!(!l.wrap(2, draw, applied, complete).unwrap());
+        assert!(l
+            .cut(1, 5000., 392., Verdict::new(true, true))
+            .unwrap()
+            .verified());
+        assert!(!l
+            .wrap(2, draw, applied, Verdict::new(complete, true))
+            .unwrap()
+            .verified());
         let s = check(&l);
         assert_eq!(s["cloth_mg"], 4_900_000);
         assert_eq!(s["film_waste_mm"], waste);
@@ -156,18 +175,24 @@ fn unqualified_wrap_preserves_partial_work_and_unused_packaging() {
 fn reject_invalid_inputs_without_advancing_inventory() {
     let mut l = Ledger::new(recipe()).unwrap();
     let initial = l.snapshot();
-    assert!(l.cut(0, 5000., 392., true).is_err());
-    assert!(l.cut(1, f64::NAN, 392., true).is_err());
-    assert!(l.cut(1, 5000., -1., true).is_err());
+    assert!(l.cut(0, 5000., 392., Verdict::new(true, true)).is_err());
+    assert!(l.cut(1, f64::NAN, 392., Verdict::new(true, true)).is_err());
+    assert!(l.cut(1, 5000., -1., Verdict::new(true, true)).is_err());
     assert!(l.ship(1).is_err());
     assert_eq!(l.snapshot(), initial);
-    assert!(l.cut(1, 5000., 392., true).unwrap());
+    assert!(l
+        .cut(1, 5000., 392., Verdict::new(true, true))
+        .unwrap()
+        .verified());
     let cut = l.snapshot();
-    assert!(l.wrap(1, 2000., 2000., true).is_err());
-    assert!(l.wrap(2, 2000., 2001., true).is_err());
+    assert!(l.wrap(1, 2000., 2000., Verdict::new(true, true)).is_err());
+    assert!(l.wrap(2, 2000., 2001., Verdict::new(true, true)).is_err());
     assert!(l.pack(2).is_err());
     assert_eq!(l.snapshot(), cut);
-    assert!(l.wrap(2, 2000., 1950., true).unwrap());
+    assert!(l
+        .wrap(2, 2000., 1950., Verdict::new(true, true))
+        .unwrap()
+        .verified());
     assert!(l.load(3).is_err());
     assert!(l.ship(3).is_err());
 }

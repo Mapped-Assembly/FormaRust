@@ -4,6 +4,7 @@ mod book;
 mod gantry;
 mod machining;
 
+use super::stage::StageDecision;
 use super::BodyContact;
 use super::{
     fail,
@@ -212,11 +213,10 @@ impl Production {
         row["stage"] = json!(self.stage);
         row["phase"] = json!(step.phase);
         row["operation"] = json!(ticket.operation);
-        row["motion"] = json!(if done { "completed" } else { "timed_out" });
-        row["verified"] = json!(cause.is_none());
+        let stage = StageDecision::new(done, issue.is_none());
         row["cause"] = json!(cause);
-        self.trace.push(row);
-        if cause.is_some() {
+        self.trace.push(stage.record(row));
+        if !stage.verified() {
             self.status = "blocked";
             return Ok(());
         }

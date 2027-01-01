@@ -496,6 +496,16 @@ def trial(
     routing = spec["acceptance"] == "verified_routing"
     assert routing == (source.name in ROUTING)
     automatic = batch or process or assembly or assay or routing or production
+    if automatic:
+        (trace,) = [
+            end["inventory"][key]["trace"]
+            for key in ("batch", "process", "assembly", "production", "assay", "routing")
+            if key in end["inventory"]
+        ]
+        for row, move in zip(trace, end["moves"], strict=True):
+            assert row["motion"] == move["status"]
+            assert isinstance(row["physical_verified"], bool)
+            assert row["verified"] is (move["status"] == "completed" and row["physical_verified"])
     assert len(start["moves"]) == 1
     assert start["moves"][0]["request"] == end["moves"][0]["request"]
     assert end["moves"][0]["request"]["parameters"] == (
