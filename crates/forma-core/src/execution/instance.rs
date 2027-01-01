@@ -298,6 +298,9 @@ impl Execution {
             if let Some(raw) = config.get("live_process") {
                 execution.bind_process(raw)?;
             }
+            if let Some(raw) = config.get("live_routing") {
+                execution.bind_routing(raw)?;
+            }
             if let Some(raw) = config.get("live_assay") {
                 execution.bind_assay(raw)?;
             }

@@ -38,7 +38,7 @@ def _blank_host(html: Path, seed: Path, destination: Path, start_tick: int) -> d
     if world["profile"] in {
         "interactive-production/1",
         "interactive-program/1", "eco-retention/1", "interactive-process/1",
-        "interactive-assembly/1", "interactive-assay/1",
+        "interactive-assembly/1", "interactive-assay/1", "interactive-routing/1",
     }:
         assert not world["agent_eligible"]
         assert manifest["modes"] == {"live": 1, "agent": 0, "recorded_replay": 0}
@@ -115,7 +115,28 @@ def _trial_display(page: Page, final: dict[str, Any]) -> None:
 
 def _inventory_display(page: Page, stock: dict[str, Any]) -> None:
     """Compare visible project outcomes to the worker's terminal ledger."""
-    if "assay" in stock:
+    if "routing" in stock:
+        route = stock["routing"]
+        ledger = route["stock"]
+        held, verified = route["held"], route["verified"]
+        events = [e["action"]["kind"] for e in ledger["history"]["events"]]
+        if "warehouse" in ledger:
+            details = f"{events.count('receive')} received · {events.count('dispatch')} dispatched"
+            notice = "Verified · 24 pieces dispatched"
+        else:
+            details = f"{events.count('transform')} commits · {len(route['conflicts'])} conflicts"
+            notice = "Verified · 1000 mg accounted"
+        if held:
+            notice = f"Blocked · {route['trace'][-1]['cause']} · {held} held"
+        expect(page.locator("#agent")).to_be_hidden()
+        expect(page.locator("#replay")).to_be_hidden()
+        expect(page.locator("#position")).to_have_text(f"{verified} / {verified + held}")
+        expect(page.locator("#outcome")).to_have_text(route["status"])
+        expect(page.locator("#progress")).to_have_text(
+            f"{details} · {len(ledger['reservations'])} reserved"
+        )
+        expect(page.locator("#notice")).to_have_text(notice)
+    elif "assay" in stock:
         assay = stock["assay"]
         benches = assay["benches"]
         waste = sum(b["waste_mg"] for b in benches)

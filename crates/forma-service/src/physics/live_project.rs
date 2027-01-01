@@ -54,6 +54,9 @@ impl Project {
                 vec!["physics.interactive", "inventory"],
             ),
             Some(_) => return Err("instance: select the transfer owner".into()),
+            None if config.get("live_routing").is_some() => {
+                ("verified_routing", vec!["physics.interactive", "inventory"])
+            }
             None if config.get("live_assay").is_some() => {
                 ("measured_assay", vec!["physics.interactive", "inventory"])
             }
@@ -109,7 +112,7 @@ impl Project {
             }
         } else if matches!(
             predicate,
-            "confirmed_batch" | "verified_assembly" | "measured_assay"
+            "confirmed_batch" | "verified_assembly" | "measured_assay" | "verified_routing"
         ) {
             if !matches!(self.position, Position::Axes(_))
                 || self.unit != "mm"
@@ -349,6 +352,7 @@ fn machine(root: &Path, definition: &[u8], html: bool) -> Result<Trial> {
         .get("production")
         .or_else(|| state["inventory"].get("assembly"))
         .or_else(|| state["inventory"].get("assay"))
+        .or_else(|| state["inventory"].get("routing"))
     {
         let completed = sequence["status"] == "completed" && sequence["held"] == 0;
         (completed, (!completed).then_some("UNCONFIRMED"))

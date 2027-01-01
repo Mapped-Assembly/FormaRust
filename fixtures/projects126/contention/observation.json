@@ -1,0 +1,120 @@
+{
+  "frame": {
+    "model_frame": "model",
+    "rotation": [
+      [
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        -1,
+        0
+      ]
+    ],
+    "scene_frame": "scene",
+    "translation_m": [
+      0,
+      0,
+      0
+    ]
+  },
+  "identity": {
+    "configuration_sha256": "70db03bf26a5910fed0dc11f7e82b55d53e34af1f743114d4fad84752434c067",
+    "epoch": "boot-contention-0",
+    "runtime_revision": 0,
+    "scene_revision": 4
+  },
+  "scene": {
+    "assets": [
+      {
+        "dimensions_xyz_m": [
+          0.074,
+          0.04,
+          0.035
+        ],
+        "filesystem_version": 1,
+        "id": "clamp-cell",
+        "manifest_path": "assets/clamp-cell/v1/manifest.json",
+        "source_digest": "1848a0c35f84d36604c983e8c3723334c3391ed533777d3540b6968132de8249"
+      }
+    ],
+    "coordinates": {
+      "handedness": "right",
+      "units": "m",
+      "up_axis": "Y"
+    },
+    "dependencies": [
+      {
+        "entity_id": "contention",
+        "id": "guard-contention",
+        "instance_id": "contention",
+        "kind": "runtime",
+        "runtime_owner": {
+          "epoch": "boot-contention-0",
+          "machine_id": "contention"
+        }
+      }
+    ],
+    "id": "steel-sorting",
+    "instances": [
+      {
+        "asset_id": "clamp-cell",
+        "asset_version": 1,
+        "id": "contention",
+        "name": "Steel blank separation",
+        "transform": {
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ],
+          "translation_m": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      }
+    ],
+    "regions": [],
+    "revision": 4,
+    "room_width_depth_height_m": [
+      26,
+      8,
+      5
+    ],
+    "schema_version": "0.3.0"
+  },
+  "scope": {
+    "agent_instances": [
+      "contention"
+    ],
+    "axes": [
+      "axis-clamp",
+      "axis-gate",
+      "axis-east-plate",
+      "axis-west-plate",
+      "axis-east-washer",
+      "axis-west-washer",
+      "axis-east-ring",
+      "axis-west-ring"
+    ],
+    "bodies": {
+      "contention": "mount"
+    },
+    "control": {
+      "instance_id": "contention",
+      "run_id": "boot-contention-0-run",
+      "world_id": "workshop"
+    },
+    "geoms": []
+  }
+}

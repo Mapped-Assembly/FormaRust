@@ -533,7 +533,7 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
     lastSnapshot=snap.feedback;
     const batch=snap.inventory?.batch;
     const reading=measurementReadout(snap,world());
-    const automatic=batch||snap.inventory?.production||snap.inventory?.process||snap.inventory?.assembly||snap.inventory?.assay;
+    const automatic=batch||snap.inventory?.process||snap.inventory?.assembly||snap.inventory?.assay||snap.inventory?.routing||snap.inventory?.production;
     const request=automatic?snap.requests.at(-1):reading?null:runs.length?snap.requests[0]:
       snap.requests.find(r=>r.request_id===world().goal.request.request_id);
     const end=request?.status;

@@ -31,6 +31,38 @@ export function chartFrame({scenarios,medium}) {
 // both headless evidence and the stop/acceptance decision shown on screen.
 export function measurementReadout(state, meta) {
   const {study,program} = state;
+  const routing=state.inventory?.routing;
+  if (routing) {
+    const {stock,trace,loads,operator,phase,lot,retry,status,verified,held,conflicts}=routing;
+    const events=stock.history.events.map(e=>e.action.kind);
+    const count=k=>events.filter(kind=>kind===k).length;
+    const reserved=Object.keys(stock.reservations).length;
+    const quantity=Object.values(stock.lots).reduce((sum,l)=>sum+l.quantity,0);
+    const sent=stock.receipts.reduce((sum,{command:c})=>
+      sum+(c.action.kind==='receive'?c.action.entity.components[0].quantity:0),0);
+    const details=stock.warehouse?count('receive')+' received · '+count('dispatch')+' dispatched':
+      count('transform')+' commits · '+conflicts.length+' conflicts';
+    const total=stock.warehouse?sent+' pieces dispatched':quantity+' mg accounted';
+    const notice=status==='completed'?'Verified · '+total:
+      status==='blocked'?'Blocked · '+trace.at(-1).cause+' · '+held+' held':
+      (retry?'Clearing obstruction · ':'')+operator+' · '+lot+' · '+phase;
+    return {
+      title:meta.target.scene_id.replaceAll('-',' ').replace(/\b\w/g,s=>s.toUpperCase()),
+      axis:'VERIFIED',value:verified+' / '+loads.length,outcome:status,notice,
+      progress:details+' · '+reserved+' reserved',
+      events:[
+        ...trace.map(r=>'Tick '+r.tick+' · '+r.lot+' · '+r.phase+(r.retry?' retry':'')+
+          ' · '+(r.cause??'verified')+(r.obstruction_n?' · '+r.obstruction_n.toFixed(3)+' N at gate':'')),
+        ...loads.map(l=>l.payload+' · '+l.position_mm.map(v=>v.toFixed(2)).join(', ')+' mm · '+
+          l.peak_n.toFixed(4)+' N peak drive'),
+        ...stock.receipts.map(({command:c})=>'Tick '+c.tick+' · '+c.owner+' · '+c.action.kind+' · '+c.operation),
+        ...conflicts.map(c=>'Tick '+c.tick+' · '+c.owner+' · denied · '+c.code),
+      ],
+      assumptions:['MuJoCo '+meta.engine+' · '+meta.timestep_s*1000+' ms steps',
+        stock.warehouse?'Guided loaded pallets · Dispatch at supported bay handoff':
+          'Pre-segmented stock · Clamp and release contacts · No cutting model'],
+    };
+  }
   const assay=state.inventory?.assay;
   if (assay) {
     const {benches,method,status,phase,round,lane,verified,held,trace}=assay;

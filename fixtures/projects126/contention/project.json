@@ -1,0 +1,21 @@
+{
+  "schema_id": "forma.workcell-project/1",
+  "configuration_sha256": "70db03bf26a5910fed0dc11f7e82b55d53e34af1f743114d4fad84752434c067",
+  "instance": "contention",
+  "position": {
+    "axis-clamp": 0,
+    "axis-gate": 0,
+    "axis-east-plate": 0,
+    "axis-west-plate": 0,
+    "axis-east-washer": 0,
+    "axis-west-washer": 0,
+    "axis-east-ring": 0,
+    "axis-west-ring": 0
+  },
+  "unit": "mm",
+  "requires": [
+    "physics.interactive",
+    "inventory"
+  ],
+  "acceptance": "verified_routing"
+}

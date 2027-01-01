@@ -28,18 +28,35 @@ from project_rejections import (
     check_mill_replay,
     check_production_replay,
     check_rejections,
+    check_routing_replay,
     check_trial_replay,
     inputs,
     repin,
 )
+from routing_evidence import jam_evidence, routing_evidence
 from trial_evidence import locator_evidence, moisture_evidence
 
-# Mechanical interventions change only MJCF. The assay also exercises its
-# declared detector offset, retry policy and opening stock.
+# Mechanical interventions change only MJCF. Policy and stock controls
+# separately vary the pinned inputs and leave the hardware intact.
 OBSTACLE = (".//body[@name='barrier2']", "pos", ".085 .12 .021")
 GATE = (".//body[@name='gate']", "pos", ".91 0 .02")
 SHORT_DRAW = (".//body[@name='sample-3']", "pos", ".189 .079 .099")
+ROUTING = ("warehouse", "contention")
+PALLET_GATE = (".//body[@name='gate']", "pos", "-.13 0 .064")
+PLATE_GATE = (".//body[@name='gate']", "pos", "0.009 -0.0032 0.001")
 INTERVENTIONS = {
+    "warehouse": {
+        "recovered": [PALLET_GATE],
+        "blocked": [PALLET_GATE, (".//position[@name='servo-gate']", "forcerange", "-.001 .001")],
+        "missed-pickup": [],
+        "priority": [],
+    },
+    "contention": {
+        "reversed": [],
+        "recovered": [PLATE_GATE],
+        "blocked": [PLATE_GATE, (".//position[@name='servo-gate']", "forcerange", "-.00001 .00001")],
+        "missing-clamp": [(".//body[@name='clamp']", "pos", "0 0.013 0.0095")],
+    },
     "lab": {
         "mixed": [SHORT_DRAW],
         "mixed-held": [SHORT_DRAW],
@@ -97,6 +114,12 @@ def intervene(project: Path, variant: str) -> None:
         steps = cell["configuration.json"]["live_program"]["steps"]
         assert len(steps) == 23
         del steps[11:21]
+    elif (project.name, variant) == ("warehouse", "priority"):
+        loads = cell["configuration.json"]["live_routing"]["transport"]["loads"]
+        (north,) = [lot for lot in loads if lot["lot"] == "north"]
+        north["priority"] = 6
+    elif (project.name, variant) == ("contention", "reversed"):
+        cell["configuration.json"]["live_routing"]["separation"]["competitors"].reverse()
     elif project.name == "lab" and variant == "missing-control":
         cell["configuration.json"]["live_assay"]["benches"][0]["settings"]["control_mg"] = 0
     else:
@@ -106,6 +129,13 @@ def intervene(project: Path, variant: str) -> None:
             for lane in (1, 2):
                 benches[lane]["settings"]["retry"] = variant == "mixed"
         model = ET.fromstring(cell["model.xml"])
+        if (project.name, variant) == ("warehouse", "missed-pickup"):
+            # Keep the moving stem and remove the lift attachment.
+            (fork,) = model.findall(".//body[@name='fork']")
+            for geom in fork.findall("geom"):
+                fork.remove(geom)
+            ET.SubElement(fork, "geom", name="bare-stem", pos="0 0 -.024",
+                          size=".003 .0065 .008", conaffinity="7", rgba=".57 .67 .72 1")
         for selector, attribute, value in INTERVENTIONS[project.name][variant]:
             (item,) = model.findall(selector)
             assert item.get(attribute) not in (None, value)
@@ -332,8 +362,8 @@ def compare_checkpoints(
     final = out / "native/final.forma.zip"
     transfer = result["acceptance"] == "confirmed_transfer"
     automatic = result["acceptance"] in {
-        "verified_production",
-        "confirmed_batch", "measured_process", "verified_assembly", "measured_assay"
+        "confirmed_batch", "measured_process", "verified_assembly", "measured_assay",
+        "verified_routing", "verified_production",
     }
     study = result["acceptance"] == "retention_gain"
     worker = out / "wasm"
@@ -463,7 +493,9 @@ def trial(
     assert production == (source.name in PRODUCTION)
     assay = spec["acceptance"] == "measured_assay"
     assert assay == (source.name == "lab")
-    automatic = batch or process or assembly or assay or production
+    routing = spec["acceptance"] == "verified_routing"
+    assert routing == (source.name in ROUTING)
+    automatic = batch or process or assembly or assay or routing or production
     assert len(start["moves"]) == 1
     assert start["moves"][0]["request"] == end["moves"][0]["request"]
     assert end["moves"][0]["request"]["parameters"] == (
@@ -474,7 +506,7 @@ def trial(
     assert end["target"]["instance_id"] == spec["instance"]
     assert end["target"]["configuration_sha256"] == spec["configuration_sha256"]
     blocked = variant in {"blocked", "departure-jam", "wrong-stop", "weak-press", "weak-quill", "no-spin"}
-    assert result["accepted"] == (variant in {"clear", "recovered", "mixed"})
+    assert result["accepted"] == (variant in {"clear", "recovered", "mixed", "priority", "reversed"})
     assert result["acceptance"] == spec["acceptance"]
     assert (
         result["motion"]
@@ -485,7 +517,9 @@ def trial(
     if not automatic:
         assert len(end["moves"]) == 1
     counts = {}
-    if assay:
+    if routing:
+        counts = routing_evidence(project, variant, start, end, result)
+    elif assay:
         counts = lab_evidence(project, variant, start, end, result)
     elif assembly:
         counts = microquad_evidence(project, variant, start, end, result)
@@ -523,7 +557,11 @@ def trial(
         assert (error > 0.1) == blocked
 
     checks = compare_checkpoints(browser, service, out, result, end)
-    if variant == "recovered":
+    if routing and variant == "recovered":
+        mid, resumed = resume_at(browser, service, kit, out, result, "jam", counts["jam_tick"])
+        jam_evidence(project, mid, end, resumed.pop("initial_feedback"))
+        checks["jam_resume"] = resumed
+    elif variant == "recovered":
         checks["retry_fork"] = fork_recovery(browser, service, kit, out)
     if assembly and variant == "clear":
         checks["proof_resume"] = resume_proof(browser, service, kit, out, result, end)
@@ -659,8 +697,9 @@ def verify(
         "| Project | Tick | Measured outcome | Accepted | Three.js draws | No-view draws | Identical saves and reopens |",
         "| --- | ---: | ---: | --- | ---: | ---: | --- |",
     ]
+    groups = dict.fromkeys(ROUTING, "routing") | dict.fromkeys(PRODUCTION, "production")
     for name, variants in INTERVENTIONS.items():
-        if only not in (None, "production" if name in PRODUCTION else name):
+        if only not in (None, groups.get(name, name)):
             continue
         seeds = set()
         for variant in ("clear", *variants):
@@ -678,6 +717,7 @@ def verify(
         ("mill", check_mill_replay),
         ("microquad", check_microquad_replay),
         ("lab", check_lab_replay),
+        ("routing", check_routing_replay),
     ):
         if only in (None, name):
             with TemporaryDirectory() as temp:
@@ -692,6 +732,15 @@ def verify(
             gains = case["retention_delta_l"]
             selected = case["scenario"]
             outcome = f"{gains[selected]:+.2f} L for {selected}, {gains['transparent-control']:.2f} L full transmission"
+        elif "routed_pieces" in case:
+            outcome = (
+                f"{case['routed_pieces']} pieces dispatched, {len(case['reserved'])} reserved lots"
+            )
+        elif "committed_mg" in case:
+            outcome = (
+                f"{case['winner']} won, {case['committed_mg']:,} mg committed, "
+                f"{len(case['conflicts'])} conflicts, {len(case['reserved'])} reserved lots"
+            )
         elif "assays" in case:
             outcome = (
                 f"{case['verified']} verified, {case['held']} held, "
@@ -763,6 +812,11 @@ def verify(
             "All three hosts resumed with the 1,600 mg short fill still in the cell. "
             "The failed fill went to waste before retrying the draw."
         )
+    if only in (None, "routing"):
+        summary.append(
+            "All three hosts resumed both obstructed routes with stock still reserved. "
+            "Each clearance retry reproduced the uninterrupted save."
+        )
     if only is None:
         summary.append(
             "Line dispatch ends at the dock. Yard dispatch requires the loaded truck to depart."
@@ -802,6 +856,10 @@ def main() -> None:
     selection.add_argument(
         "--lab-only", action="store_const", dest="only", const="lab",
         help="Run only the lab transfer, metering and assay checks",
+    )
+    selection.add_argument(
+        "--routing-only", action="store_const", dest="only", const="routing",
+        help="Run only the warehouse and stock contention projects",
     )
     args = parser.parse_args()
     fixtures = Path(__file__).resolve().parents[2] / "fixtures/projects126"

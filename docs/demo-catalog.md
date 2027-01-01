@@ -16,6 +16,8 @@
 | `installed-gantry-brackets`, `installed-gantry-freight`, `installed-gantry-shelter` | The order planner assigns lots to a common XYZ gantry. The solver measures grip, lift, release and support. These are handling trials. | P3 checks 18 transfers, a missed grip, a slipping load, a low stack and reopening in transit. |
 | `installed-microquad` | MuJoCo runs one 18-piece kit from a bare board through insertion, release, lift and return. | P3 checks seating, latch retention and load transfer after the tools withdraw. |
 | `installed-lab` | MuJoCo measures bottle transfers and piston travel for three synthetic blue dye samples. | P3 checks independent calibration, control and sample readings, retries, retained liquid and waste. |
+| `installed-warehouse` | Three pallets each carry eight housings. Two receiving slots feed one guided fork and one dispatch bay. | P3 checks delivery order, pickup, support through transport, release, gate recovery and continued custody on failure. |
+| `installed-contention` | Two machines compete for a shared clamp and a 1,000 mg steel blank. MuJoCo moves three pre-segmented portions to outlets. | P3 checks both winners, clamp contact, jam recovery and conservation across the two splits. |
 
 ## Historical comparisons
 
@@ -32,6 +34,8 @@ The [#124 reference recording](installed-evidence.md) remains available as `inst
 The retired `microquad-assembly` page (`Microquad-MuJoCo.html`) scripted a SCARA production line with staged kits. [#124](https://github.com/Mapped-Assembly/FormaRust/issues/124) tested the locator instead. The [installed microquad](workcell-projects.md) uses the kit in a single guided mechanical cell. The proof lift tests how the assembly carries a load. It does not establish electrical function, powered flight or production throughput.
 
 The retired `lab-process` page (`Forma-Lab-Floor.html`) used a Rust scheduler and separate ledgers for three synthetic blue dye samples. It timed the courier motion and checked fork alignment geometrically. The [lab workbench](../fixtures/README.md) remains a separate furniture design example.
+
+The [warehouse schedule](../fixtures/factory/warehouse.json) checks dependencies and capacity with virtual handoffs. The [warehouse](../scripts/portability/warehouse.mjs) and [contention](../scripts/portability/contention.mjs) transaction tests cover conflicts, restart and persistence. These remain separate ledger regressions. For physical evidence, use `installed-warehouse` and `installed-contention`. The warehouse ends at the outbound bay. The stock model separates existing sections and makes no claim about fracture.
 
 The historical DS–01 yard has a [description](https://github.com/Mapped-Assembly/FormaRust/issues/118) but still lacks a reproducible project. For missing and retired projects, `sources` points to the context for the gap and `command` is `unavailable`. Recover the project and pin its inputs before treating it as runnable.
 

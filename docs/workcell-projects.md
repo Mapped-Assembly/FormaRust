@@ -1,6 +1,6 @@
 # Run a workcell with or without a viewer
 
-The [catalog](demo-catalog.md) distinguishes physical actions from recorded, virtual and scripted steps. The installed Rust command runs all projects below. The single-carton yard and rotary cell demonstrate individual moves. The ten-carton line and shipping yard run complete batches. The locator assembles and tests a fixture under load. The moisture study compares five paired water balances. The mill meters, cuts, wraps and ships a roll. The microquad stand assembles an 18-piece kit and tests it under load. The lab delivers three bottles and measures blue dye concentrations. The bracket cell qualifies two fasteners. Three gantry orders test package handling.
+The [catalog](demo-catalog.md) distinguishes physical actions from recorded, virtual and scripted steps. The installed Rust command runs all projects below. The single-carton yard and rotary cell demonstrate individual moves. The ten-carton line and shipping yard run complete batches. The locator assembles and tests a fixture under load. The moisture study compares five paired water balances. The mill meters, cuts, wraps and ships a roll. The microquad stand assembles an 18-piece kit and tests it under load. The lab delivers three bottles and measures blue dye concentrations. The bracket cell qualifies two fasteners. Three gantry orders test package handling. The warehouse routes three pallets. The contention fixture splits a shared order between two competing machines.
 
 ## Run from the extracted workspace
 
@@ -21,9 +21,11 @@ BUNDLE="$PWD/forma-demo"
 "$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/gantry-shelter" gantry-shelter-result --html "$BUNDLE/runtime/live-kit"
 "$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/microquad" microquad-result --html "$BUNDLE/runtime/live-kit"
 "$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/lab" lab-result --html "$BUNDLE/runtime/live-kit"
+"$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/warehouse" warehouse-result --html "$BUNDLE/runtime/live-kit"
+"$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/contention" contention-result --html "$BUNDLE/runtime/live-kit"
 ```
 
-The first command runs headlessly. The second runs headlessly and also writes `rotary-result/world.html`. Add the same `--html` option to the yard command to inspect a transfer. Open the HTML offline and choose **Resume**. Only the single-carton yard uses **Confirm transfer**. The production, lab, mill, microquad and batch projects advance and reconcile automatically. Open **Evidence** to inspect the journal and measured contacts. Save the result and compare it with `final.forma.zip`. Where available, **Run agent** selects a different control policy and may stop early. Replay cannot advance a checkpoint.
+The first command runs headlessly. The second runs headlessly and also writes `rotary-result/world.html`. Add the same `--html` option to the yard command to inspect a transfer. Open the HTML offline and choose **Resume**. Only the single-carton yard uses **Confirm transfer**. The production, warehouse, contention, lab, mill, microquad and batch projects advance and reconcile automatically. Open **Evidence** to inspect the journal and measured contacts. Save the result and compare it with `final.forma.zip`. Where available, **Run agent** selects a different control policy and may stop early. Replay cannot advance a checkpoint.
 
 A valid physical failure exits normally. Read `accepted` in `result.json` before counting success. A rejected input exits with an error before publishing results.
 
@@ -96,6 +98,42 @@ The viewer cannot issue an inventory verdict or replace a goal. The checkpoint i
 The retired `yard_visit.py` and `verify_yard.py` staged eight separate solves. On the pre-migration build at `df550ed2`, eight individual moves completed and the obstructed first pallet timed out at tick 4,001. Those trials had independent clocks and credited each inbound move as a dispatch. The new yard keeps one clock and records receipts and outbound dispatches separately. The generic `--sequence` viewer regression now uses two small P1 inputs.
 
 The [#123 mixed regression](physical-baseline.md) and its 33-carton archive retain their original virtual steps. The nine #124 trials still exercise the old task format for benchmark, cancellation and recording compatibility. The migration check compares all ten physical identities, dock outcomes, retained lots and X measurements in four shared cases. It also checks the first obstruction force, time and position. Different action dwells can change terminal ticks between the two controllers. Within each installed project, all three hosts must agree exactly.
+
+## Warehouse and shared stock
+
+The [warehouse](../fixtures/projects126/warehouse) and [contention fixture](../fixtures/projects126/contention) both run with `verified_routing` and the `interactive-routing/1` checkpoint profile. Their five inputs pin a machine, one MJCF model, a scene instance and a `live_routing` plan. Both require `physics.interactive` and `inventory`. Each starts at the machine's neutral position and advances one continuous MuJoCo 4.1.0 world.
+
+The [route observer](../crates/forma-core/src/execution/routing.rs) uses the shared position sequence. The [inventory journal](../crates/forma-core/src/factory/inventory.rs) arbitrates stock and tools. Inspect `inventory.routing.trace` for physical measurements, `stock` under the same key for quantities and accepted commands, and `conflicts` for rejected requests. The count in `held` covers all unfinished loads. Only `stock.reservations` counts active claims. Changing the camera or reopening a file never grants a claim.
+
+### Outbound warehouse
+
+The [scheduler example](../fixtures/factory/warehouse.json) specifies three shipments of eight housings, two receiving slots, one forklift and one dispatch resource. In the installed project each rigid 36 g assembly represents eight 3 g housings on a 12 g pallet. Three assemblies start on external staging racks. The warehouse journal opens empty. The fixture is a scale model with a rail-mounted fork, passive Y/Z pallet guides and fixed housing payloads. It does not simulate free steering, loose items or a truck trip.
+
+1. The next arrivals fill the available dock slots. Arrival numbers also serve as earliest solver ticks. The two first infeed heads push together. The observer requires contact, a settled position on the dock and release before recording receipt.
+2. The highest-priority admitted load gets the fork. Ties follow arrival then lot ID. The measured route can reserve at the dock. The independent inventory API still requires storage before reservation. Both paths require storage before shipment.
+3. The fork indexes, approaches, lifts 10 mm and carries the load 145 mm. The same pallet must stay supported. The observer checks the actual force at the fork, separation from the dock and alignment with the carrier. Seating in the outbound bay requires release from the fork and a dwell on the bay supports.
+4. Storage records the physical transfer. Dispatch requires confirmed fork withdrawal. The pallet remains in its outbound slot. A later load cannot replace it. The third infeed waits for space, then the next two deliveries repeat the cycle. The reference dispatch order is express, north, west.
+
+### Two competing machines
+
+The [inventory fixture](../fixtures/factory/inventory/contention.json) opens with 1,000 mg of steel, three inventory slots, two owners and one clamp. A single machine instance controls two banks of opposing pushers. A pre-segmented blank contains a 600 mg plate, a 250 mg washer and a 150 mg ring. Their compiled body masses must match the declared quantities. Each section can move horizontally and settle vertically. The model measures separation and delivery of existing pieces. It makes no claim about machining or fracture.
+
+Both owners request the blank at the same tick and revision. The pinned order resolves the tie. The losing request reports `REVISION`, then a refreshed stock request reports `RESERVED`. Only the owner with a matching tool and lot claim may move a pusher. A spring-loaded shoe measures fixture engagement. The clamp must remain engaged during the push and withdrawal. The receiving bed must support the released piece and the clamp must reset before the split commits.
+
+After the first split, the waiting owner claims the 400 mg offcut. A competing tool request returns `BUSY`. Releasing that whole-lot claim lets the two owners reserve 250 mg and 150 mg. Committing the washer carries the outstanding 150 mg claim onto the tail. Two extra operations compared with the [original transaction regression](../scripts/portability/contention.mjs) hand over that quantity and reacquire the shared clamp before the final stroke. All three outputs stay in stock. The original virtual concurrency and durability tests still exercise independent host races.
+
+### Intervention checks
+
+| Intervention | Required evidence |
+| --- | --- |
+| Raise north priority | North ships before express. All 24 pieces are accounted for. |
+| Replace the fork saddle with a bare stem | A completed lift command earns no transfer. Two loads remain on the dock. |
+| Reverse the competing request order | West wins first and the three output positions mirror the east-first run. |
+| Raise the clamp head above the shoe | No steel moves or commits. The blank stays reserved. |
+| Obstruct a carry or a push | A stalled drive and positive gate contact permit one clearance attempt. Only the gate target changes. Reopening at the jam must reproduce the uninterrupted final bytes. |
+| Limit the obstructing gate's lifting force | The second stall ends the run with the affected reservation intact, without a dispatch or a split. |
+
+The original factory and inventory demonstrations remain labeled as ledger regressions. Their virtual durations and host request order do not establish completion in the physical projects.
 
 ## Metered textile mill and packaging
 
@@ -257,6 +295,8 @@ python scripts/portability/verify_projects.py "$BUNDLE/bin/forma-service" "$BUND
 ```
 
 Add `--production-only` for the four orders and seven interventions. The verifier also reopens the second bracket under proof load and a freight package in transit on all three hosts. It compares each resumed save with the uninterrupted result and challenges invalid bindings, dispatches and altered recordings.
+
+Add `--routing-only` to run all ten warehouse and contention cases, including the two live jam continuations and negative checks for altered hardware, claims and evidence.
 
 Add `--lab-only` for the six lab cases. The mixed run also stops at tick 3,526 with 1,600 mg in the UV-03 cell. All three hosts must reopen that checkpoint, account for the rejected fill exactly once and match the uninterrupted final save.
 

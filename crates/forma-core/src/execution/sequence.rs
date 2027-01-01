@@ -9,6 +9,7 @@ use super::{
     json,
     process::Process,
     production::Production,
+    routing::Router,
     ActionRequest, Error, Feedback, Map, Value,
 };
 
@@ -39,7 +40,12 @@ const ASSAY: Profile = Profile {
     inventory: "assay",
     profile: "interactive-assay/1",
 };
-pub(crate) const PROFILES: &[Profile] = &[PRODUCTION, PROCESS, ASSEMBLY, ASSAY];
+const ROUTING: Profile = Profile {
+    input: "live_routing",
+    inventory: "routing",
+    profile: "interactive-routing/1",
+};
+pub(crate) const PROFILES: &[Profile] = &[PRODUCTION, PROCESS, ASSEMBLY, ASSAY, ROUTING];
 
 pub(crate) fn pinned(config: &Value) -> bool {
     PROFILES.iter().any(|p| config.get(p.input).is_some())
@@ -51,6 +57,7 @@ pub(super) enum Sequence {
     Process(Box<Process>),
     Assembly(Box<Assembly>),
     Assay(Box<Analyzer>),
+    Routing(Box<Router>),
 }
 
 impl Sequence {
@@ -59,6 +66,7 @@ impl Sequence {
             Self::Production(p) => p.running(),
             Self::Process(p) => p.running(),
             Self::Assembly(a) => a.running(),
+            Self::Routing(a) => a.running(),
             Self::Assay(a) => a.running(),
         }
     }
@@ -68,6 +76,7 @@ impl Sequence {
             Self::Production(p) => p.next_goal(),
             Self::Process(p) => p.next_goal(),
             Self::Assembly(a) => a.next_goal(),
+            Self::Routing(a) => a.next_goal(),
             Self::Assay(a) => a.next_goal(),
         }
     }
@@ -82,6 +91,7 @@ impl Sequence {
             Self::Production(_) => "production",
             Self::Process(_) => "process",
             Self::Assembly(_) => "assembly",
+            Self::Routing(_) => "routing",
             Self::Assay(_) => "assay",
         };
         let b = binding
@@ -103,6 +113,7 @@ impl Sequence {
             Self::Production(p) => p.sample(f, tick, boundary),
             Self::Process(p) => p.sample(f, tick, boundary),
             Self::Assembly(a) => a.sample(f, tick, boundary),
+            Self::Routing(a) => a.sample(f, tick, boundary),
             Self::Assay(a) => a.sample(f, tick, boundary),
         }
     }
@@ -112,6 +123,7 @@ impl Sequence {
             Self::Production(p) => json!({"production":p.snapshot()}),
             Self::Process(p) => json!({"process":p.snapshot()}),
             Self::Assembly(a) => json!({"assembly":a.snapshot()}),
+            Self::Routing(a) => json!({"routing":a.snapshot()}),
             Self::Assay(a) => json!({"assay":a.snapshot()}),
         }
     }
@@ -121,6 +133,7 @@ impl Sequence {
             Self::Production(_) => PRODUCTION.profile,
             Self::Process(_) => PROCESS.profile,
             Self::Assembly(_) => ASSEMBLY.profile,
+            Self::Routing(_) => ROUTING.profile,
             Self::Assay(_) => ASSAY.profile,
         }
     }
@@ -131,6 +144,7 @@ impl Sequence {
                 Self::Production(_) => "Production evidence or command history differs from replay",
                 Self::Process(_) => "Process evidence or command history differs from replay",
                 Self::Assembly(_) => "Assembly evidence or command history differs from replay",
+                Self::Routing(_) => "Routing evidence or command history differs from replay",
                 Self::Assay(_) => "Assay evidence or command history differs from replay",
             }));
         }

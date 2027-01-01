@@ -45,8 +45,8 @@ def check_package(bundle: Path, service: Path) -> Json:
     assert sha(checked(service)) == runtime["native_sha256"]
     assert runtime["native_mujoco"] == runtime["wasm_mujoco_package"] == "4.1.0"
     for project in (
-        *PRODUCTION,
-        "yard", "rotary", "transfer-line", "shipping-yard", "locator", "mill", "microquad", "lab"
+        "yard", "rotary", "transfer-line", "shipping-yard", "locator", "mill", "microquad", "lab",
+        "warehouse", "contention", *PRODUCTION,
     ):
         for name in (
             "project.json",
@@ -189,6 +189,10 @@ def exercise(bundle: Path, service: Path, output: Path, report: Json) -> None:
             "microquad-missing-pin", "microquad-low-shoe",
             "lab-clear", "lab-mixed", "lab-mixed-held", "lab-missing-control",
             "lab-missed-pickup", "lab-blocked-drain",
+            "warehouse-clear", "warehouse-priority", "warehouse-recovered",
+            "warehouse-blocked", "warehouse-missed-pickup",
+            "contention-clear", "contention-reversed", "contention-recovered",
+            "contention-blocked", "contention-missing-clamp",
         } <= set(report["projects"]["cases"])
         for case, evidence in report["projects"]["cases"].items():
             folder = output / "projects" / case
@@ -202,6 +206,9 @@ def exercise(bundle: Path, service: Path, output: Path, report: Json) -> None:
                 audit_html(folder / "proof/native/world.html", report["kits"]["live-kit"])
             if "fill_resume" in evidence:
                 audit_html(folder / "fill/native/world.html", report["kits"]["live-kit"])
+            if case in {"warehouse-recovered", "contention-recovered"}:
+                assert evidence["jam_resume"]["exact_native_checkpoint"]
+                audit_html(folder / "jam/native/world.html", report["kits"]["live-kit"])
         for name in ("yard", "rotary", "rotary-blocked"):
             with TemporaryDirectory() as tmp:
                 report[name] = qualify(browser, kit, output, name, Path(tmp))
@@ -241,11 +248,12 @@ def windows_trials(bundle: Path, service: Path, output: Path) -> Json:
     from lab_evidence import lab_evidence
     from microquad_evidence import microquad_evidence
     from mill_evidence import mill_evidence
+    from routing_evidence import routing_evidence
     from trial_evidence import locator_evidence, moisture_evidence
 
     evidence = {}
     kit = bundle / "runtime/live-kit"
-    for name in (*PRODUCTION, "locator", "moisture", "mill", "microquad", "lab"):
+    for name in ("locator", "moisture", "mill", "microquad", "lab", "warehouse", "contention", *PRODUCTION):
         project = bundle / "fixtures/projects126" / name
         folder = output / name
         reply = subprocess.check_output(
@@ -261,7 +269,9 @@ def windows_trials(bundle: Path, service: Path, output: Path) -> Json:
             assert sha(checkpoint.read_bytes()) == result[f"{phase}_sha256"]
             with ZipFile(checkpoint) as archive:
                 runs[phase] = json.loads(archive.read("run.json"))
-        if name == "lab":
+        if name in ("warehouse", "contention"):
+            evidence[name] = routing_evidence(project, "clear", runs["start"], runs["final"], result)
+        elif name == "lab":
             evidence[name] = lab_evidence(project, "clear", runs["start"], runs["final"], result)
         elif name == "microquad":
             evidence[name] = microquad_evidence(project, "clear", runs["start"], runs["final"], result)

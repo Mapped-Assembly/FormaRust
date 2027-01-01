@@ -1,0 +1,316 @@
+{
+  "artifacts": [
+    {
+      "path": "model.xml",
+      "sha256": "1848a0c35f84d36604c983e8c3723334c3391ed533777d3540b6968132de8249"
+    }
+  ],
+  "bindings": {
+    "axis-clamp": {
+      "actuator": "servo-clamp",
+      "joint": "axis-clamp",
+      "control": "position"
+    },
+    "axis-gate": {
+      "actuator": "servo-gate",
+      "joint": "axis-gate",
+      "control": "position"
+    },
+    "axis-east-plate": {
+      "actuator": "servo-east-plate",
+      "joint": "axis-east-plate",
+      "control": "position"
+    },
+    "axis-west-plate": {
+      "actuator": "servo-west-plate",
+      "joint": "axis-west-plate",
+      "control": "position"
+    },
+    "axis-east-washer": {
+      "actuator": "servo-east-washer",
+      "joint": "axis-east-washer",
+      "control": "position"
+    },
+    "axis-west-washer": {
+      "actuator": "servo-west-washer",
+      "joint": "axis-west-washer",
+      "control": "position"
+    },
+    "axis-east-ring": {
+      "actuator": "servo-east-ring",
+      "joint": "axis-east-ring",
+      "control": "position"
+    },
+    "axis-west-ring": {
+      "actuator": "servo-west-ring",
+      "joint": "axis-west-ring",
+      "control": "position"
+    }
+  },
+  "definition": {
+    "machine_id": "clamp-bank",
+    "axes": [
+      {
+        "axis_id": "axis-clamp",
+        "label": "Close fixture",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 5,
+        "neutral": 0,
+        "max_rate": 50
+      },
+      {
+        "axis_id": "axis-gate",
+        "label": "Open stop",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 13,
+        "neutral": 0,
+        "max_rate": 84
+      },
+      {
+        "axis_id": "axis-east-plate",
+        "label": "East plate",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 41,
+        "neutral": 0,
+        "max_rate": 100
+      },
+      {
+        "axis_id": "axis-west-plate",
+        "label": "West plate",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 41,
+        "neutral": 0,
+        "max_rate": 100
+      },
+      {
+        "axis_id": "axis-east-washer",
+        "label": "East washer",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 41,
+        "neutral": 0,
+        "max_rate": 100
+      },
+      {
+        "axis_id": "axis-west-washer",
+        "label": "West washer",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 41,
+        "neutral": 0,
+        "max_rate": 100
+      },
+      {
+        "axis_id": "axis-east-ring",
+        "label": "East ring",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 41,
+        "neutral": 0,
+        "max_rate": 100
+      },
+      {
+        "axis_id": "axis-west-ring",
+        "label": "West ring",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 41,
+        "neutral": 0,
+        "max_rate": 100
+      }
+    ]
+  },
+  "format": "forma.mujoco-joints",
+  "instance_controls": {
+    "instances": {
+      "contention": {
+        "action": "run-contention",
+        "asset_id": "clamp-cell",
+        "asset_version": 1,
+        "source_digest": "1848a0c35f84d36604c983e8c3723334c3391ed533777d3540b6968132de8249",
+        "body": "mount",
+        "axis": "axis-clamp",
+        "primary_link": "clamp",
+        "additional_axes": {
+          "axis-gate": "gate",
+          "axis-east-plate": "east-plate",
+          "axis-west-plate": "west-plate",
+          "axis-east-washer": "east-washer",
+          "axis-west-washer": "west-washer",
+          "axis-east-ring": "east-ring",
+          "axis-west-ring": "west-ring"
+        }
+      }
+    },
+    "run_id": "boot-contention-0-run",
+    "scene_id": "steel-sorting",
+    "scene_revision": 4,
+    "world_id": "workshop"
+  },
+  "interactive_actions": [
+    "run-contention"
+  ],
+  "model": "model.xml",
+  "version": 1,
+  "live_routing": {
+    "owner": "contention",
+    "dwell_s": 0.04,
+    "tolerance_mm": 1,
+    "minimum_n": 0.0003,
+    "max_speed_m_s": 0.01,
+    "inventory": {
+      "schema_id": "forma.inventory/1",
+      "account": "mill",
+      "capacity": 3,
+      "machines": [
+        "east",
+        "west"
+      ],
+      "tools": [
+        "clamp"
+      ],
+      "initial": [
+        {
+          "at": "mill",
+          "source": "delivery-17",
+          "entity": {
+            "id": "blank",
+            "components": [
+              {
+                "material": "steel",
+                "unit": "mg",
+                "quantity": 1000
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "separation": {
+      "tool": "clamp",
+      "clamp_axis": "axis-clamp",
+      "clamp_mm": 4,
+      "shoe": "shoe",
+      "gate_axis": "axis-gate",
+      "clear_mm": 12,
+      "lot": "blank",
+      "competitors": [
+        "east",
+        "west"
+      ],
+      "sections": [
+        {
+          "product": "plate",
+          "payload": "steel-plate",
+          "quantity": 600,
+          "source": "source-plate",
+          "origin_mm": [
+            0,
+            -3.2,
+            1
+          ],
+          "drives": [
+            {
+              "operator": "east",
+              "axis": "axis-east-plate",
+              "travel_mm": 40,
+              "support": "out-east-plate",
+              "destination_mm": [
+                16,
+                -3.2,
+                1
+              ]
+            },
+            {
+              "operator": "west",
+              "axis": "axis-west-plate",
+              "travel_mm": 40,
+              "support": "out-west-plate",
+              "destination_mm": [
+                -16,
+                -3.2,
+                1
+              ]
+            }
+          ],
+          "remainder": "offcut"
+        },
+        {
+          "product": "washer",
+          "payload": "steel-washer",
+          "quantity": 250,
+          "source": "source-washer",
+          "origin_mm": [
+            0,
+            3.65,
+            1
+          ],
+          "drives": [
+            {
+              "operator": "east",
+              "axis": "axis-east-washer",
+              "travel_mm": 40,
+              "support": "out-east-washer",
+              "destination_mm": [
+                16,
+                3.65,
+                1
+              ]
+            },
+            {
+              "operator": "west",
+              "axis": "axis-west-washer",
+              "travel_mm": 40,
+              "support": "out-west-washer",
+              "destination_mm": [
+                -16,
+                3.65,
+                1
+              ]
+            }
+          ],
+          "remainder": "tail"
+        },
+        {
+          "product": "ring",
+          "payload": "steel-ring",
+          "quantity": 150,
+          "source": "source-ring",
+          "origin_mm": [
+            0,
+            7.8,
+            1
+          ],
+          "drives": [
+            {
+              "operator": "east",
+              "axis": "axis-east-ring",
+              "travel_mm": 40,
+              "support": "out-east-ring",
+              "destination_mm": [
+                16,
+                7.8,
+                1
+              ]
+            },
+            {
+              "operator": "west",
+              "axis": "axis-west-ring",
+              "travel_mm": 40,
+              "support": "out-west-ring",
+              "destination_mm": [
+                -16,
+                7.8,
+                1
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
