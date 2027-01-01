@@ -144,17 +144,17 @@ impl GuardedExecution {
     /// Export a nonterminal accepted tick. A blocked trial has no state here.
     pub fn checkpoint(&self, integration: Vec<f64>) -> Result<String, Error> {
         let binding = self.binding()?;
-        if self.accepted_tick == 0 || !self.execution.is_running() || self.execution.remainder != 0.
+        if self.execution.integrated_steps == 0
+            || !self.execution.is_running()
+            || self.execution.remainder != 0.
         {
             return Err(invalid("Expected a running task after an accepted tick"));
         }
         let mut paused = self.execution.clone();
         paused.pause();
         let cursor = paused.save_cursor(binding.pin.clone(), integration, true)?;
-        if cursor.tick() != self.accepted_tick
-            || (self.accepted_tick as f64 * self.execution.timestep_s() - self.execution.time_s())
-                .abs()
-                >= 1e-8
+        if (cursor.tick() as f64 * self.execution.timestep_s() - self.execution.time_s()).abs()
+            >= 1e-8
         {
             return Err(invalid("Scheduler and integration clock disagree"));
         }
@@ -174,7 +174,7 @@ impl GuardedExecution {
 
     fn check_destination(&self, payload: &Payload) -> Result<(), Error> {
         let binding = self.binding()?;
-        if self.accepted_tick != 0
+        if self.execution.integrated_steps != 0
             || self.scene.revision != binding.revision
             || !self.execution.is_running()
         {
@@ -217,7 +217,6 @@ impl GuardedExecution {
         let payload = saved.0;
         self.check_destination(&payload)?;
         let mut binding = self.binding()?.clone();
-        let accepted_tick = payload.cursor.tick();
         let mut execution = self.execution.clone();
         execution.status = "ready".into();
         execution.restore_cursor(&binding.pin, payload.cursor, actual, true)?;
@@ -245,7 +244,6 @@ impl GuardedExecution {
         Ok(Self {
             execution,
             scene,
-            accepted_tick,
             restart: Some(binding),
             drives: self.drives.clone(),
             errors: self.errors.clone(),

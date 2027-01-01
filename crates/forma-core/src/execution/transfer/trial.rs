@@ -31,11 +31,6 @@ fn transfer(run: &Execution) -> Result<&Transfer, Error> {
         .ok_or_else(|| fail("Expected a live physical transfer"))
 }
 
-fn tick(run: &Execution) -> u64 {
-    let session = run.interactive.as_ref().expect("checked transfer");
-    session.revision - session.requests.len() as u64
-}
-
 impl DeliveryTrial {
     /// Bind one checked program to a fresh local session at the paused fork.
     pub fn new(
@@ -121,7 +116,7 @@ impl DeliveryTrial {
         let spec = &transfer(run)?.spec;
         let input =
             json!({"reconcile":{"operation":"resolve","transfer":spec.id,"owner":spec.owner,
-            "expected_revision":1,"tick":tick(run)}})
+            "expected_revision":1,"tick":run.live_tick()?}})
             .to_string();
         let reply = run.live_inventory(&input)?;
         let state = &run.live_inventory(r#""inspect""#)?["state"];
@@ -191,7 +186,7 @@ impl DeliveryTrial {
             let readings = self.readings(run)?;
             self.peak_push = self.peak_push.max(readings[2]);
             self.peak_gate = self.peak_gate.max(readings[3]);
-            self.trace.update(tick(run).to_le_bytes());
+            self.trace.update(run.live_tick()?.to_le_bytes());
             for value in readings {
                 self.trace.update(value.to_le_bytes());
             }
@@ -207,7 +202,7 @@ impl DeliveryTrial {
         }
         let [x, speed, push, gate, support, stable] = self.readings(run)?;
         Ok(
-            json!({"tick":tick(run),"goal":self.index,"x_mm":x,"speed_m_s":speed,"push_n":push,
+            json!({"tick":run.live_tick()?,"goal":self.index,"x_mm":x,"speed_m_s":speed,"push_n":push,
             "gate_n":gate,"support_n":support,"stable_samples":stable as u32,"peak_push_n":self.peak_push,
             "peak_gate_n":self.peak_gate,"result":self.result}),
         )

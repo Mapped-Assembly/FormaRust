@@ -77,10 +77,12 @@ fn pause_and_cancel_do_not_step_physics() {
     r.pause();
     r.advance(0.1, &mut e).unwrap();
     assert_eq!(e.steps, 3);
+    assert_eq!(r.integrated_steps(), 3);
     r.start().unwrap();
     r.cancel();
     r.advance(0.1, &mut e).unwrap();
     assert_eq!(e.steps, 3);
+    assert_eq!(r.integrated_steps(), 3);
     assert!(r.start().is_err());
 }
 #[test]
@@ -166,6 +168,19 @@ fn interactive_actions_preserve_clock_and_reject_stale_or_duplicate_requests() {
     assert_eq!(engine.steps, 0);
     runtime.dispatch(first.clone()).unwrap();
     assert!(runtime.dispatch(request("busy", 1, 2.0)).is_err());
+    for revision in [1, 3] {
+        assert_eq!(runtime.live_tick().unwrap(), 0);
+        runtime.pause();
+        assert_eq!(runtime.snapshot()["tick"], 0);
+        assert_eq!(runtime.runtime_revision(), Some(revision + 1));
+        runtime.start().unwrap();
+        assert_eq!(runtime.live_tick().unwrap(), 0);
+        assert_eq!(runtime.runtime_revision(), Some(revision + 2));
+    }
+    runtime.advance_live(1, &mut engine).unwrap();
+    assert_eq!(engine.steps, 1);
+    assert_eq!(runtime.live_tick().unwrap(), 1);
+    assert_eq!(runtime.snapshot()["tick"], 1);
     check_state(&runtime);
     while runtime.is_running() {
         runtime.advance(0.02, &mut engine).unwrap();
@@ -192,6 +207,7 @@ fn interactive_actions_preserve_clock_and_reject_stale_or_duplicate_requests() {
     assert!(engine.time > time);
     assert_eq!(runtime.snapshot()["receipts"].as_array().unwrap().len(), 2);
     runtime.cancel();
+    assert_eq!(runtime.live_tick().unwrap(), engine.steps as u64);
     check_state(&runtime);
     let revision = runtime.snapshot()["runtime_revision"].as_u64().unwrap();
     assert!(runtime
@@ -259,6 +275,7 @@ fn a_single_bad_tick_rejects_the_entire_move_and_keeps_last_good_feedback() {
         run.start().unwrap();
         assert!(run.advance(0.1, &mut physics).is_err());
         assert_eq!(physics.0, 4);
+        assert_eq!(run.integrated_steps(), 3);
         let report = run.snapshot();
         assert_eq!(report["status"], "faulted");
         assert_eq!(report["receipts"], json!([]));
@@ -301,6 +318,7 @@ fn preview_starts_with_current_state_and_an_independent_request_budget() {
             let before = live.snapshot();
             assert_eq!(before["receipts"].as_array().unwrap().len(), prior);
             let mut preview = live.fork_preview().unwrap();
+            assert_eq!(preview.integrated_steps(), physics.steps as u64);
             let mut expected = before.clone();
             expected["receipts"] = json!([]);
             expected["requests"] = json!([]);

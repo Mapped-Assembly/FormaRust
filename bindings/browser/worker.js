@@ -22,7 +22,6 @@ function displaySnapshot() {
   const snapshot = runtime.snapshot();
   if (snapshot.requests) {
     snapshot.frozen = frozen;
-    snapshot.tick ??= snapshot.runtime_revision - snapshot.requests.length;
     snapshot.clock = {
       owner:runtime.stopPolicy ? 'agent' : frozen ? 'manual' : 'timer',
       limitedMs, overruns,

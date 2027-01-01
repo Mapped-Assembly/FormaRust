@@ -228,11 +228,30 @@ The original four-input format with only `model.xml` remains byte compatible.
 | `profile`, `engine`, `spec`, `target` | ABI and initial workcell binding, including world, run, scene revision, pin, configuration digest and epoch |
 | `world_sha256` | Required for expanded inventories. SHA-256 over inputs sorted by path, each encoded as an 8-byte little-endian path length, path bytes and raw SHA-256 of the file. Excludes the manifest and run. |
 | `tick`, `revision`, `timestep`, `remainder` | Integrated steps, runtime revision, seconds per step and fractional clock carry. Accepting a command increments the revision without integrating a tick. |
+| `pause_revisions` | Optional ordered list of revisions immediately before explicit scheduler pauses. Each pause and resume pair consumes two revisions and zero solver ticks. |
 | `moves` | Ordered requests with per-move instance, outcome, receipt time and terminal axis readings. Historical agent request IDs use their original dispatch revision. |
 | `elapsed`, `satisfied`, `controls`, `integration` | Action clock, dwell entry time, actuator goals and the complete solver vector including velocities and warm start |
 | `stock` | Required when the Cartesian configuration declares pull stations. The opening pieces, committed events and active inventory must match independent replay. |
 | `factory` | Required for the factory profile. Includes the inclusive tick, opening lots, accepted lifecycle events, per-entity inventory, balances, resource capacities, locks, held resources, running and pending job IDs, gate completion ticks and in-flight job ID. |
 | `remaining` | Up to 31 unissued numeric waypoints bound to the last move's machine |
+
+`Execution::integrated_steps()` counts physics samples that pass feedback and
+timestep validation. All execution snapshots publish this count as `tick`.
+Interactive callers can also read it through `live_tick()`. Guarded trials
+advance a private copy until the host accepts the candidate. Dwell and shaft
+restores use the validated saved tick. Live restore rebuilds it by replay.
+A request, pause, resume, cancellation or rejected sample adds no physical time.
+Use `runtime_revision` for command authorization. An interactive pause preserves
+fractional time already accumulated. The worker's Save & pause freezes the host
+between steps and does not issue a scheduler pause.
+
+A cursor without `pause_revisions` retains the original encoding, fork identity
+and rule `revision = tick + moves.length`. New writers omit an empty list.
+After explicit pauses, capture the resumed run. Replay applies each recorded
+pair at a running boundary before accepting the next step or request. The
+revision must also account for two changes per pair. A checkpoint supports
+up to 100,000 pairs. Inconsistent history, solver time or revision rejects
+the checkpoint. Older strict readers reject the additional field.
 
 Opening reconstructs the scheduler by checking the recorded requests in an
 isolated simulator from the pinned initial state. Load time grows with tick

@@ -86,12 +86,8 @@ impl Execution {
         Ok(())
     }
 
-    fn shaft_tick(&self) -> u64 {
-        (self.time_s() / self.timestep).round() as u64
-    }
-
     pub(super) fn next_stroke(&mut self) {
-        let tick = self.shaft_tick();
+        let tick = self.integrated_steps;
         let cycle = self.cycle.as_mut().expect("repeating task");
         self.current = 1 - self.current;
         if self.current == 0 {
@@ -108,7 +104,7 @@ impl Execution {
 
     /// Compact progress avoids copying every measured body into each display frame.
     pub fn shaft_progress(&self) -> Value {
-        json!({"status":self.status,"tick":self.shaft_tick(),"leg":self.current,
+        json!({"status":self.status,"tick":self.integrated_steps,"leg":self.current,
             "cycle":self.cycle,"shaft":self.feedback.positions.get("shaft"),
             "error":self.error,"fault":self.fault_diagnostic})
     }
@@ -122,7 +118,7 @@ impl Execution {
         let cycle = self.cycle.clone().ok_or_else(|| fail("No active cycle"))?;
         serde_json::to_string(&Cursor {
             cycle,
-            tick: self.shaft_tick(),
+            tick: self.integrated_steps,
             leg: self.current,
             elapsed: self.elapsed,
             satisfied: self.satisfied,
@@ -158,6 +154,7 @@ impl Execution {
         let mut r = self.clone();
         r.repeat_shaft(c.rate)?;
         r.validate_feedback(&actual)?;
+        r.integrated_steps = saved.tick;
         r.feedback = actual;
         r.current = saved.leg;
         r.cycle = Some(c);

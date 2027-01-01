@@ -106,6 +106,8 @@ fn rejected_contact_sample_is_diagnostic_only_and_fault_is_terminal() {
 fn assert_terminal(runtime: &mut Execution, engine: &mut OneSample) {
     let snapshot = runtime.snapshot();
     assert_eq!(snapshot["status"], "faulted");
+    assert_eq!(runtime.live_tick().unwrap(), 0);
+    assert_eq!(snapshot["tick"], 0);
     assert_eq!(snapshot["feedback_valid"], false);
     assert!(runtime.observation_feedback().is_err());
     assert!(runtime.start().is_err());
@@ -164,6 +166,7 @@ fn live_action_timeout_retains_valid_feedback_and_allows_recovery() {
         .wait(0.01, &mut OneSample(feedback(1.01, 0.0), 0))
         .unwrap();
     assert_eq!(runtime.observation_feedback().unwrap().time_s, 1.01);
+    assert_eq!(runtime.live_tick().unwrap(), 101);
 }
 
 #[test]
@@ -180,6 +183,32 @@ fn wait_fault_without_pair_telemetry_remains_terminal_and_unknown() {
     assert_eq!(diagnostic["penetration"]["violating_pairs"], json!([]));
     assert_eq!(runtime.time_s(), 0.0);
     assert_terminal(&mut runtime, &mut engine);
+}
+
+#[test]
+fn a_rejected_second_sample_preserves_the_accepted_clock() {
+    for rejected in [feedback(0.02, 3.25), feedback(0.03, 0.)] {
+        let mut run = runtime();
+        dispatch(&mut run);
+        let mut engine = OneSample(feedback(0.01, 3.), 0);
+        run.advance_live(1, &mut engine).unwrap();
+        run.advance(0.005, &mut engine).unwrap();
+        run.pause();
+        run.pause();
+        run.advance(0.1, &mut engine).unwrap();
+        run.start().unwrap();
+        assert_eq!(engine.1, 1);
+        assert_eq!(run.runtime_revision(), Some(4));
+        engine.0 = rejected;
+        assert!(run.advance(0.005, &mut engine).is_err());
+        assert_eq!(run.runtime_revision(), Some(5));
+        run.advance_live(1, &mut engine).unwrap();
+        assert_eq!(engine.1, 2);
+        assert_eq!(run.integrated_steps(), 1);
+        assert_eq!(run.live_tick().unwrap(), 1);
+        assert_eq!(run.snapshot()["tick"], 1);
+        assert_eq!(run.time_s(), 0.01);
+    }
 }
 
 #[test]

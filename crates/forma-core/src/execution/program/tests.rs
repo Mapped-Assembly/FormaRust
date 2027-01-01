@@ -91,6 +91,10 @@ fn a_completed_wait_cannot_credit_a_proof_load_or_allow_another_writer() {
     run.start_program().unwrap();
     assert!(run.start_program().is_err());
     run.advance_live(99, &mut engine).unwrap();
+    run.pause();
+    assert_eq!(run.snapshot()["tick"], 99);
+    run.start().unwrap();
+    assert_eq!(run.runtime_revision(), Some(101));
     assert!(run.snapshot()["program"]["verdict"].is_null());
     run.advance_live(2, &mut engine).unwrap();
     let state = run.snapshot();
@@ -102,7 +106,7 @@ fn a_completed_wait_cannot_credit_a_proof_load_or_allow_another_writer() {
         .dispatch(ActionRequest {
             epoch: "gantry".into(),
             request_id: "external".into(),
-            expected_revision: 100,
+            expected_revision: 102,
             action_id: "open_gripper".into(),
             parameters: Map::new()
         })

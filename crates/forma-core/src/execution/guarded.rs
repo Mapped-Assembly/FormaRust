@@ -85,7 +85,6 @@ struct Drive {
 /// No unguarded scheduler methods are exposed after binding.
 pub struct GuardedExecution {
     restart: Option<restart::Binding>,
-    accepted_tick: u64,
     execution: Execution,
     scene: Scene,
     drives: Vec<Drive>,
@@ -230,7 +229,6 @@ impl GuardedExecution {
         }
         Ok(Self {
             restart: None,
-            accepted_tick: (execution.time_s() / execution.timestep_s()).round() as u64,
             execution,
             scene,
             drives,
@@ -286,12 +284,13 @@ impl GuardedExecution {
             return Err(invalid("time_s", "Expected exactly one model timestep"));
         }
         let (result, scene) = self.scene.stage_motion(&self.request(&trial)?, false)?;
-        let resulting_tick = self
-            .accepted_tick
-            .checked_add(u64::from(scene.is_some()))
-            .ok_or_else(|| invalid("tick", "Tick counter exhausted"))?;
+        let resulting_tick = if scene.is_some() {
+            trial.integrated_steps
+        } else {
+            self.execution.integrated_steps
+        };
         let report = TickReport {
-            start_tick: self.accepted_tick,
+            start_tick: self.execution.integrated_steps,
             resulting_tick,
             sweep: result.sweep,
             accepted: scene.is_some(),
@@ -301,7 +300,6 @@ impl GuardedExecution {
         };
         let candidate = scene.map(|scene| Self {
             restart: self.restart.clone(),
-            accepted_tick: resulting_tick,
             execution: trial,
             scene,
             drives: self.drives.clone(),
@@ -357,6 +355,6 @@ impl GuardedExecution {
 
     /// Read the last accepted state. Speculative contacts never escape a trial.
     pub fn snapshot(&self) -> Value {
-        json!({"accepted_tick":self.accepted_tick, "scene": self.scene, "execution": self.execution.snapshot()})
+        json!({"accepted_tick":self.execution.integrated_steps, "scene": self.scene, "execution": self.execution.snapshot()})
     }
 }
