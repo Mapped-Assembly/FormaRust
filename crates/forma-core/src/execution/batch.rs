@@ -1,6 +1,5 @@
 //! Bounded transfer programs. One solver owns every body for the entire run.
 //! Checkpoints contain observations and receipts, never authority to dispatch.
-use super::BodyContact;
 use super::{
     fail,
     instance::{Binding, Position},
@@ -8,6 +7,10 @@ use super::{
     observed,
     transfer::{distance, position},
     validate_invocation, ActionRequest, Execution, Feedback, Map,
+};
+use super::{
+    recovery::{RecoveryPolicy, Window},
+    BodyContact,
 };
 use crate::{factory::inventory::Live, identifier, Error};
 use serde::Deserialize;
@@ -51,11 +54,18 @@ struct Load {
 }
 
 #[derive(Clone)]
+struct Stop {
+    axis: String,
+    contact: BodyContact,
+    jam: Window,
+}
+
+#[derive(Clone)]
 struct Witness {
     source: [f64; 3],
     driver: String,
     push: BodyContact,
-    stops: Vec<(String, BodyContact)>,
+    stops: Vec<Stop>,
     support: BodyContact,
     peak: f64,
     settled: u64,
@@ -252,10 +262,11 @@ impl Execution {
                         })
                     })
                     .map(|a| {
-                        Ok((
-                            a["axis"].as_str().unwrap().into(),
-                            contact(a["body"].as_str().unwrap())?,
-                        ))
+                        Ok(Stop {
+                            axis: a["axis"].as_str().unwrap().into(),
+                            contact: contact(a["body"].as_str().unwrap())?,
+                            jam: Window::default(),
+                        })
                     })
                     .collect::<Result<_, Error>>()?,
                 support,
@@ -370,6 +381,13 @@ impl Batch {
         let departing = self.stage + 1 == p.steps.len();
         let mut verified = true;
         let mut ready = Vec::new();
+        let step = &p.steps[self.stage];
+        let mut stops = Map::new();
+        // Batch gates require positive pressure throughout the pinned dwell.
+        let recovery = RecoveryPolicy {
+            minimum_n: 0.,
+            required_samples: self.required_samples,
+        };
         for (index, (l, w)) in p.loads.iter().zip(&mut self.evidence).enumerate() {
             if l.stage > self.stage || matches!(w.status, "dispatched" | "received") {
                 continue;
@@ -415,6 +433,17 @@ impl Batch {
                 .positions
                 .get(&l.driver_axis)
                 .ok_or_else(|| fail("Missing batch axis"))?;
+            if l.stage == self.stage {
+                let stalled = (axis - step.position[&l.driver_axis]).abs() > self.axis_tolerance;
+                for stop in &mut w.stops {
+                    let n = stop.contact.force(f)?;
+                    if recovery.observe(&mut stop.jam, tick, stalled, force, n)
+                        && boundary.is_some()
+                    {
+                        stops.insert(stop.axis.clone(), n);
+                    }
+                }
+            }
             let settled = w.peak > 0.
                 && force == 0.
                 && supported
@@ -435,25 +464,6 @@ impl Batch {
         let Some(completed) = boundary else {
             return Ok(());
         };
-        // Only a stalled lane with a measured obstruction may request
-        // clearance. Leave every other head at its original target.
-        let step = &p.steps[self.stage];
-        let mut stops = Map::new();
-        for (l, w) in p.loads.iter().zip(&self.evidence) {
-            if l.stage != self.stage
-                || w.peak <= 0.
-                || (f.positions[&l.driver_axis] - step.position[&l.driver_axis]).abs()
-                    <= self.axis_tolerance
-            {
-                continue;
-            }
-            for (axis, key) in &w.stops {
-                let n = key.force(f)?;
-                if n > 0. {
-                    stops.insert(axis.clone(), n);
-                }
-            }
-        }
         self.trace.push(
             json!({"tick":tick,"stage":self.stage,"clearance":self.retry.is_some(),
             "motion":if completed{"completed"}else{"timed_out"},"verified":verified,
@@ -466,6 +476,9 @@ impl Batch {
                 retry.insert(axis.clone(), allowed[axis]);
             }
             for (l, w) in p.loads.iter().zip(&mut self.evidence) {
+                for stop in &mut w.stops {
+                    stop.jam = Window::default();
+                }
                 if l.stage == self.stage && w.settled < self.required_samples {
                     w.peak = 0.;
                     w.settled = 0;
@@ -579,3 +592,6 @@ fn batch_rejects_partial_reports_even_with_explicit_forces() {
         .insert("contact_pairs_complete".into(), 0.);
     assert!(load_forces(&frame, &push, &support).is_err());
 }
+
+#[cfg(test)]
+mod recovery_tests;
