@@ -79,6 +79,10 @@ node scripts/ci/test_scheduler.mjs
 When a workflow changes, review the trigger, OS, command and evidence differences.
 Update the scope annotations in `inventory.py` for new jobs. Regenerate with
 `python scripts/ci/inventory.py --write` and review the JSON diff before committing.
+If the strict CAD dependency audit flags a new or changed reference, inspect
+the matched lines and update only their reviewed roles and fingerprints in
+`fixtures/cad175/dependencies.json`. Run the checks with
+`python -m unittest discover -s tests -p test_cad_migration.py`.
 For new project families, verify both full producer reports, add cases, expected
 outcomes and rejection IDs explicitly and update the count tests. Never infer
 expected coverage from a partial candidate report. Keep runtime checks enabled

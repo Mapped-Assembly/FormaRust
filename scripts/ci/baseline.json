@@ -1815,8 +1815,8 @@
             "Install the offline HTML test driver [if runner.os == 'Linux']",
             "Verify two hours of source timestamps with the bundled replay clock [if runner.os == 'Linux']",
             "Verify offline install, plate publication, simulation, MCP and HTML kits",
-            "Check installed project outcomes and negative controls [if runner.os == 'Linux']",
             "Summarize native and offline WASM measurements [if runner.os == 'Linux']",
+            "Check installed project outcomes and negative controls [if runner.os == 'Linux']",
             "Stage versioned downloads after clean acceptance"
           ],
           "artifacts": [
@@ -1843,7 +1843,7 @@
           ]
         }
       },
-      "sha256": "031209d5c3170096c7edb43bef6dedec462af32a6845f1fe29bc496d0329659f"
+      "sha256": "b6bb8dafd053616f65f396d0b3fceef5579c20d27a472dd9640baae6fff7a482"
     },
     ".github/workflows/step-assemblies.yml": {
       "name": "Offline STEP assembly import",

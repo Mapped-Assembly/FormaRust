@@ -163,12 +163,12 @@ jobs:
         run: node scripts/portability/replay-clock.mjs
       - name: Verify offline install, plate publication, simulation, MCP and HTML kits
         run: python scripts/installed-distribution-test.py dist/forma-workspace-${{ matrix.platform }}.tar.gz --html-output dist/html
-      - name: Check installed project outcomes and negative controls
-        if: runner.os == 'Linux'
-        run: python scripts/ci/projects.py dist/html/projects/report.json --revision "$GITHUB_SHA"
       - name: Summarize native and offline WASM measurements
         if: runner.os == 'Linux'
         run: cat dist/html/summary.md dist/html/projects/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Check installed project outcomes and negative controls
+        if: runner.os == 'Linux'
+        run: python scripts/ci/projects.py dist/html/projects/report.json --revision "$GITHUB_SHA"
       - uses: actions/upload-artifact@v4
         with:
           name: offline-html-${{ matrix.platform }}
