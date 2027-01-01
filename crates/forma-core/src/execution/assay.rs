@@ -232,7 +232,7 @@ impl Execution {
             binding.invocation(Position::Axes(targets.clone()))?,
         )?;
         let c = &action.completion;
-        let required = (p.dwell_s / self.timestep).ceil() + 1.;
+        let required = super::dwell_samples(p.dwell_s, self.timestep);
         // Six carrier stages per lane and four stages for each of eight
         // readings, one independent control retry and one short-fill retry.
         let budget =
@@ -259,7 +259,7 @@ impl Execution {
             round: 0,
             status: "running",
             trace: vec![],
-            required: required as u64,
+            required,
             settled: 0,
         })));
         Ok(())

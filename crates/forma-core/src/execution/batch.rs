@@ -75,7 +75,7 @@ pub(super) struct Batch {
     stage: usize,
     retry: Option<Map>,
     status: &'static str,
-    settle_ticks: u64,
+    required_samples: u64,
     axis_tolerance: f64,
     trace: Vec<Value>,
 }
@@ -293,7 +293,7 @@ impl Execution {
             return Err(fail("Unbound stage or insufficient warehouse capacity"));
         }
         session.batch = Some(Batch {
-            settle_ticks: (program.dwell_s / self.timestep).ceil() as u64,
+            required_samples: super::dwell_samples(program.dwell_s, self.timestep),
             program,
             evidence,
             stage: 0,
@@ -429,7 +429,7 @@ impl Batch {
                 && w.angular.abs() <= p.max_angular_rad_s;
             w.settled = if settled { w.settled + 1 } else { 0 };
             // N elapsed intervals require N+1 consecutive measured samples.
-            if w.settled <= self.settle_ticks {
+            if w.settled < self.required_samples {
                 verified = false;
             } else {
                 ready.push(index);
@@ -468,7 +468,7 @@ impl Batch {
                 retry.insert(axis.clone(), allowed[axis]);
             }
             for (l, w) in p.loads.iter().zip(&mut self.evidence) {
-                if l.stage == self.stage && w.settled <= self.settle_ticks {
+                if l.stage == self.stage && w.settled < self.required_samples {
                     w.peak = 0.;
                     w.settled = 0;
                 }

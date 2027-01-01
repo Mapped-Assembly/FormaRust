@@ -235,7 +235,7 @@ impl Execution {
                 .position(|s| s.phase == Release)
                 .expect("validated release"),
             // N consecutive observations span N - 1 solver intervals.
-            required_samples: (plan.dwell_s / self.timestep).ceil() as u64 + 1,
+            required_samples: super::dwell_samples(plan.dwell_s, self.timestep),
             plan,
             stage: 0,
             status: "running",

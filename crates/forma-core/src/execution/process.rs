@@ -129,6 +129,27 @@ struct Measurements {
     maximum_drift_mm: f64,
 }
 
+/// Keep the observed start tick independently of the sample count for audit.
+#[derive(Clone, Default)]
+struct Window {
+    first: Option<u64>,
+    samples: u64,
+}
+
+impl Window {
+    fn observe(&mut self, tick: u64, qualifies: bool) {
+        if !qualifies {
+            *self = Self::default();
+        } else {
+            if self.first.is_none_or(|first| first + self.samples != tick) {
+                self.first = Some(tick);
+                self.samples = 0;
+            }
+            self.samples += 1;
+        }
+    }
+}
+
 #[derive(Clone)]
 pub(super) struct Process {
     owner: String,
@@ -145,11 +166,11 @@ pub(super) struct Process {
     previous_feed: f64,
     previous_film: f64,
     loaded_at: Option<[f64; 3]>,
-    required_ticks: u64,
-    settled: u64,
+    required_samples: u64,
+    settled: Window,
     peak_push: f64,
     peak_stop: f64,
-    jam_ticks: u64,
+    jam: Window,
     axis_tolerance: f64,
 }
 
@@ -303,7 +324,7 @@ impl Execution {
             previous_rotation: rotation(f, &e.roll)?,
             previous_feed: f.positions[&e.feed_axis],
             previous_film: f.positions[&e.film_axis],
-            required_ticks: (e.dwell_s / self.timestep).ceil() as u64,
+            required_samples: super::dwell_samples(e.dwell_s, self.timestep),
             equipment: e,
             stage: 0,
             retry: false,
@@ -315,10 +336,10 @@ impl Execution {
                 ..Default::default()
             },
             loaded_at: None,
-            settled: 0,
+            settled: Window::default(),
             peak_stop: 0.,
             peak_push: 0.,
-            jam_ticks: 0,
+            jam: Window::default(),
         })));
         Ok(())
     }
@@ -402,7 +423,7 @@ impl Process {
             && !at(e.load_x_mm)
             && (f.positions[&e.pusher_axis] - step.position[&e.pusher_axis]).abs()
                 > self.axis_tolerance;
-        self.jam_ticks = if blocked { self.jam_ticks + 1 } else { 0 };
+        self.jam.observe(tick, blocked);
         let good = match phase {
             Setup => true,
             Weave => {
@@ -456,11 +477,11 @@ impl Process {
         };
         self.previous_feed = feed;
         self.previous_film = film;
-        self.settled = if good && stable { self.settled + 1 } else { 0 };
+        self.settled.observe(tick, good && stable);
         let Some(completed) = boundary else {
             return Ok(());
         };
-        let mut ok = completed && self.settled >= self.required_ticks;
+        let mut ok = completed && self.settled.samples >= self.required_samples;
         match phase {
             Cut => ok = self.ledger.cut(tick, m.feed_mm, m.width_mm.max(0.), ok)?,
             Wrap => {
@@ -485,7 +506,7 @@ impl Process {
         }
         let cause = if ok {
             None
-        } else if self.jam_ticks >= self.required_ticks {
+        } else if self.jam.samples >= self.required_samples {
             Some("GATE_JAM")
         } else if !completed {
             Some("MOTION_TIMEOUT")
@@ -506,7 +527,9 @@ impl Process {
             json!({"stage":self.stage,"phase":phase,"retry":self.retry,"tick":tick,"cause":cause,
             "motion":if completed {"completed"} else {"timed_out"},"verified":ok,
             "skid_x_mm":skid[0],"push_n":self.peak_push,"obstruction_n":self.peak_stop,
-            "jam_ticks":self.jam_ticks,"settled_ticks":self.settled,"support_n":m.support_n,
+            "jam_ticks":self.jam.samples,"jam_first_tick":self.jam.first,
+            "settled_ticks":self.settled.samples,"settled_first_tick":self.settled.first,
+            "support_n":m.support_n,
             "feed_n":m.feed_n,"film_n":m.film_n,"cut_n":m.cut_n,"press_n":m.press_n}),
         );
         if ok {
@@ -518,15 +541,15 @@ impl Process {
             }
         } else if !completed
             && !self.retry
-            && self.jam_ticks >= self.required_ticks
+            && self.jam.samples >= self.required_samples
             && step.clearance.is_some()
         {
             self.retry = true;
         } else {
             self.status = "blocked";
         }
-        self.settled = 0;
-        self.jam_ticks = 0;
+        self.settled = Window::default();
+        self.jam = Window::default();
         self.peak_push = 0.;
         self.peak_stop = 0.;
         Ok(())
@@ -553,3 +576,6 @@ mod tests {
         assert!((meter.applied() - 20.).abs() < 1e-8);
     }
 }
+
+#[cfg(test)]
+mod dwell_tests;

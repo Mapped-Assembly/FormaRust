@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import math
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -131,6 +130,26 @@ def balances(recipe: Json, ledger: Json, variant: str) -> None:
     assert ledger["packed"] == ledger["loaded"] == (ledger["shipped"] or variant == "slip")
 
 
+def verify_dwell(trace: list[Json], timestep: float, dwell_s: float) -> None:
+    """Check measured endpoints independently of the controller's threshold."""
+    previous = 0
+    for row in trace:
+        last = row["tick"]
+        assert type(last) is int and last > previous
+        for key, required in (("settled", row["verified"]), ("jam", row["cause"] == "GATE_JAM")):
+            first = row[f"{key}_first_tick"]
+            count = row[f"{key}_ticks"]
+            assert type(count) is int and count >= 0
+            if first is None:
+                assert count == 0 and not required
+                continue
+            assert type(first) is int and previous < first <= last
+            assert last - first + 1 == count
+            if required:
+                assert (last - first) * timestep >= dwell_s
+        previous = last
+
+
 def physical_evidence(plan: Json, variant: str, end: Json, feedback: Json) -> None:
     """Require metering under pressure, a real stall for retry and supported departure."""
     process = end["inventory"]["process"]
@@ -142,8 +161,7 @@ def physical_evidence(plan: Json, variant: str, end: Json, feedback: Json) -> No
     force, support = equipment["minimum_n"], equipment["support_n"]
     tolerance = equipment["tolerance_mm"]
     phases = {row["phase"]: row for row in trace}
-    dwell = math.ceil(equipment["dwell_s"] / end["timestep"])
-    assert all(row["settled_ticks"] >= dwell for row in trace if row["verified"])
+    verify_dwell(trace, end["timestep"], equipment["dwell_s"])
     assert phases["weave"]["feed_n"] >= force and phases["cut"]["cut_n"] >= force
     for key in ("feed_mm", "width_mm", "film_drawn_mm", "film_applied_mm"):
         assert int(measured[key] + 0.5) == ledger[key]
@@ -173,10 +191,10 @@ def physical_evidence(plan: Json, variant: str, end: Json, feedback: Json) -> No
         stalled, retried = attempts
         assert stalled["motion"] == "timed_out" and not stalled["verified"]
         assert stalled["obstruction_n"] >= force and stalled["push_n"] >= force
-        assert stalled["jam_ticks"] >= dwell and retried["retry"]
+        assert stalled["cause"] == "GATE_JAM" and retried["retry"]
         assert equipment["film_x_mm"] < stalled["skid_x_mm"] < equipment["load_x_mm"] - tolerance
         if variant == "blocked":
-            assert retried["obstruction_n"] >= force and retried["jam_ticks"] >= dwell
+            assert retried["obstruction_n"] >= force and retried["cause"] == "GATE_JAM"
             assert abs(retried["skid_x_mm"] - stalled["skid_x_mm"]) <= tolerance
             return
     assert attempts[-1]["support_n"] >= support
