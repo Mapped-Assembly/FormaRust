@@ -36,7 +36,9 @@ before it stops at 1× and 2× speed, then show me how you tested it.
 
 **02 · Blindspot** — [Drive a forklift through a working warehouse](https://isayahc.github.io/projects/blindspot.html)
 
-Select **Free traffic** and **Manual**. Drive forklift 07 to Dock 03 with **WASD** and brake with **Space**. Workers and carts keep moving while you drive.
+[![Drive forklift 07 in Blindspot. The driver brakes as a worker and a loaded cart cross the aisle, then drives on. The highlighted keys show when to accelerate and brake.](docs/blindspot/crossing.gif)](https://isayahc.github.io/projects/blindspot.html)
+
+Click the GIF to take the controls. Choose **Free traffic** and **Manual**, then set **Seed** to `125` to try the same crossing. Drive forklift 07 to Dock 03 with **WASD** and brake with **Space**. Workers and carts keep moving when you stop.
 
 <details>
 <summary>Ask your agent to compare manual and automatic braking</summary>
