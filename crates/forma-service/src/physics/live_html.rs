@@ -48,12 +48,13 @@ pub(super) fn export(args: &[String]) -> Result<(), Box<dyn Error>> {
         return Err("Expected OUTPUT.html, optional variant and optional --sequence tail".into());
     }
     let (runtime, assets) = read_kit(kit)?;
-    let mut inputs = vec![validated_world(source).map_err(|e| format!("worlds[0]: {e}"))?];
+    let mut inputs =
+        vec![validated_world(source, &runtime).map_err(|e| format!("worlds[0]: {e}"))?];
     let mut total = inputs[0].len();
     for (i, path) in variants.iter().enumerate() {
         if i != 1 {
-            let bytes =
-                validated_world(path).map_err(|e| format!("worlds[{}]: {e}", inputs.len()))?;
+            let bytes = validated_world(path, &runtime)
+                .map_err(|e| format!("worlds[{}]: {e}", inputs.len()))?;
             total += bytes.len();
             if total > forma_core::archive::MAX_PACKAGE {
                 return Err("worlds: sequence exceeds the package size limit. Split the sequence into smaller exports.".into());

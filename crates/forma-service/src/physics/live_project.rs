@@ -249,6 +249,7 @@ pub(super) fn execute(args: &[String]) -> Result<()> {
     let definition = read_file(root, "project.json")?;
     let spec: Value =
         serde_json::from_slice(&definition).map_err(|e| format!("project.json: {e}"))?;
+    let kit = kit.map(|path| live_html::read_kit(path)).transpose()?;
     let Trial {
         start,
         end,
@@ -256,14 +257,13 @@ pub(super) fn execute(args: &[String]) -> Result<()> {
     } = if spec["acceptance"] == "retention_gain" {
         material(root, &definition)?
     } else {
-        machine(root, &definition, kit.is_some())?
+        machine(root, &definition, kit.as_ref().map(|(runtime, _)| runtime))?
     };
     result["schema_id"] = json!("forma.workcell-result/1");
     result["project_sha256"] = json!(digest(&definition));
     result["start_sha256"] = json!(digest(&start));
     result["final_sha256"] = json!(digest(&end));
-    let html = if let Some(kit) = kit {
-        let (runtime, assets) = live_html::read_kit(kit)?;
+    let html = if let Some((runtime, assets)) = kit {
         Some(export_live_html(&runtime, &assets, std::slice::from_ref(&start), false)?.0)
     } else {
         None
@@ -284,7 +284,7 @@ pub(super) fn execute(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn machine(root: &Path, definition: &[u8], html: bool) -> Result<Trial> {
+fn machine(root: &Path, definition: &[u8], kit: Option<&Value>) -> Result<Trial> {
     let files = read_inputs(|name| read_file(root, name))?;
     if compatible_engine() != Some("4.1.0") {
         return Err("requires: install the MuJoCo 4.1.0 adapter".into());
@@ -318,8 +318,8 @@ fn machine(root: &Path, definition: &[u8], html: bool) -> Result<Trial> {
             .map_err(|e| format!("position: {e}"))?;
         project.acceptance
     };
-    if html {
-        live_html::visible_geoms(&engine, program)?;
+    if kit.is_some() {
+        live_html::visible_geoms(&engine, program, kit)?;
     }
     let start = run.save_live(
         files.clone(),

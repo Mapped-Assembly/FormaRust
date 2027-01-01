@@ -679,10 +679,14 @@ the source manifest, requests and inventory. Confirm transfer asks Rust to
 reconcile measured contact. Save & pause downloads a live .forma.zip for
 Reopen or native `forma-service live inspect`. Select the corresponding
 trial before reopening. Reset reloads that trial's embedded state.
-The installed exporter checks compiled visible geometry before writing. Use
-body-local boxes, spheres and cylinders with direct or solid material colors.
-Visible meshes, textured materials and world-owned geometry are outside this
-profile. Use Run agent on an initial goal to record a replay.
+Native and Studio live HTML exports check the compiled model before download.
+Groups 0–2 with nonzero resolved alpha support body-local boxes, spheres,
+cylinders and indexed meshes with solid colors. Only interactive programs may
+include a world plane with two positive display extents. Textures and other
+visible shapes produce a geometry-specific error. Ordinary checkpoint saving
+remains independent. Rebuild older live kits with `node bindings/studio/build-live.mjs`
+after rebuilding the browser bindings to enable meshes. Delivery recordings
+still require primitives. Use Run agent on an initial goal to record a replay.
 
 ### Inspect a run and its clock
 

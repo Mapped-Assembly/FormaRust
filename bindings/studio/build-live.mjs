@@ -19,6 +19,7 @@ const manifest = {
   revision:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),
   mujoco:(await metadata('../browser/node_modules/@mujoco/mujoco/package.json')).version,
   three:(await metadata('node_modules/three/package.json')).version,
+  ...(!delivery && {indexed_mesh:true}),
   hashes:{},
 };
 async function bundle(entry) {

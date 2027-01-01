@@ -357,7 +357,7 @@ export function mountAgents(load, stage, propose, editCopy) {
       const snap = runtime.snapshot();
       if (html || op === 'save') {
         const link = document.createElement('a');
-        link.href = URL.createObjectURL(new Blob([html ? await globalThis.exportLiveHtml(bytes) : bytes], {type:html?'text/html':'application/zip'}));
+        link.href = URL.createObjectURL(new Blob([html ? await globalThis.exportLiveHtml(bytes, runtime) : bytes], {type:html?'text/html':'application/zip'}));
         link.download = 'workcell-tick-' + snap.tick + (html ? '.html' : '.forma.zip');
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 30000);
@@ -368,7 +368,8 @@ export function mountAgents(load, stage, propose, editCopy) {
           'Simulation resumed. Select a machine to start a new session when idle.';
       }
     } catch (error) {
-      status.textContent = error.message || String(error);
+      const message = error.message || String(error);
+      status.textContent = op === 'html' ? 'Live HTML export failed. ' + message : message;
     } finally {
       busy = false;
       controls();

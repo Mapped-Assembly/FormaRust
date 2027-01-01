@@ -1,4 +1,5 @@
 // Standalone host. All decisions and generated files come from the Rust session.
+import { openWorkerRuntime } from '../browser/index.js';
 import { Wllama } from '@wllama/wllama';
 import { inventoryStore } from "./inventory.js";
 import init, { export_live_html, schedule, inventory, Studio, part_recipes, catalog_checkpoint } from '../browser/pkg/forma_wasm.js';
@@ -22,10 +23,19 @@ const embedded = {
   mujoco: bytes('mujoco-wasm'),
 };
 const wasm = init({ module_or_path: embedded.forma });
-globalThis.exportLiveHtml = async capture => {
+globalThis.exportLiveHtml = async (capture, frozen) => {
   await wasm;
-  return export_live_html(capture,new TextDecoder().decode(bytes('export-runtime.json')),
-    ...['viewer','worker','forma','mujoco','notices'].map(k=>bytes('export-'+k+'.gz')));
+  // The panel already has a verified worker. For a direct byte-only call,
+  // compile the archive in a disposable frozen worker before packaging it.
+  const source = frozen ?? await openWorkerRuntime(capture,'machine-package.json',null,embedded);
+  try {
+    const runtime = JSON.parse(new TextDecoder().decode(bytes('export-runtime.json')));
+    const compiled = await source.htmlGeometry();
+    return export_live_html(capture,JSON.stringify([runtime,compiled]),
+      ...['viewer','worker','forma','mujoco','notices'].map(k=>bytes('export-'+k+'.gz')));
+  } finally {
+    if (!frozen) source.dispose();
+  }
 };
 globalThis.formaSchedule = inventoryStore(wasm, schedule, "forma-schedule-v1");
 globalThis.formaInventory = inventoryStore(wasm, inventory);

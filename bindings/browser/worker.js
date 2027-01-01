@@ -138,6 +138,13 @@ self.onmessage = async ({data}) => {
       }
       if (disposed) return runtime.dispose();
       publish(true);
+    } else if (data.command === 'htmlGeometry') {
+      try {
+        if (!frozen) throw Error('Pause before exporting live HTML.');
+        self.postMessage({reply:data.id, result:runtime.htmlGeometry()});
+      } catch (error) {
+        self.postMessage({reply:data.id, rejected:String(error)});
+      }
     } else if (data.command === 'asset') {
       try {
         self.postMessage({reply:data.id, result:runtime.asset(data.request)});
