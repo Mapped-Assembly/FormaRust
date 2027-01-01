@@ -762,7 +762,7 @@ impl Execution {
                     if self.live_tick()? >= cursor.tick {
                         return Err(fail("Invalid idle interval"));
                     }
-                    self.wait(self.timestep, engine)?;
+                    self.wait_ticks(1, engine)?;
                 }
             }
             let session = self.interactive.as_ref().unwrap();
@@ -798,7 +798,7 @@ impl Execution {
                 return Err(fail("Expected idle Cartesian checkpoint"));
             }
             while self.live_tick()? < cursor.tick {
-                self.wait(self.timestep, engine)?;
+                self.wait_ticks(1, engine)?;
             }
         }
         Ok(())

@@ -41,6 +41,23 @@ validation path while keeping actuator controls unchanged. Every step updates th
 revision, so retrying the same stale wait cannot execute twice. It does not sleep
 wall time, reset positions, bypass guards, or release grip controls.
 
+Rust converts a requested duration once: round up to a whole timestep, except
+at the two-second simulated ceiling where the last representable tick at or
+below two seconds wins. A positive sub-tick request advances one tick; requests
+above two seconds, nonpositive/nonfinite durations, or more than 100,000 ticks
+are rejected before stepping. Native `live hold SAVE TICKS NEW_SAVE` takes
+an exact integer tick count (1–100,000 and at most two simulated seconds),
+with no duration round trip. For example, a two-second wait is 1000 ticks at
+2 ms and 666 ticks at 3 ms on both hosts.
+
+Native `record_observations` and browser `waitRecorded` schedule at most
+100 nominal 20 ms observations, including the end, at integer tick offsets
+`ceil(i * ticks / samples)` for i = 1 through samples. The count is the duration
+rounded up to nominal 20 ms intervals, limited to the number of ticks.
+Studio's 1–100 Hold samples means one duration of samples / 50 seconds, not
+a sequence of independently rounded waits. Neither recording nor observation
+count changes the accepted physics ticks, controls or checkpoint cursor.
+
 Object observations include actual linear and angular speed magnitudes.
 The scripted integration client independently verifies physical lift, continuous
 recorded bilateral contact/retention in transit, release, and 0.5 simulated seconds
@@ -48,7 +65,7 @@ of low linear/angular speed at the destination. These conditions are in the
 reference client, not a hidden runtime pick-and-place sequence.
 
 `record_observations: true` on a native action optionally retains scoped measured
-samples every 20 ms while it runs. These samples drive the evidence-only GIF
+samples at a nominal 20 ms cadence while it runs. These samples drive the evidence-only GIF
 renderer; it never advances the live simulator or invents intermediate frames.
 
 ## Browser / WASM

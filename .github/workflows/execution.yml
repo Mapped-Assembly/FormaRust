@@ -365,6 +365,7 @@ jobs:
         run: |
           node scripts/test-execution.mjs
           node scripts/test-live-clock.mjs
+          node scripts/test-cartesian-wait.mjs
           node scripts/test-grasp-integration-state.mjs
           node scripts/test-grasp-package.mjs
           python scripts/prepare-trajectory-validation.py /tmp/trajectory --sparse-checkout

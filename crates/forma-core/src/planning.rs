@@ -54,7 +54,7 @@ pub fn settle<P: Physics>(
     let batch = (0.02 / dt).floor().max(1.0) as usize;
     for step in 1..=steps {
         // Use the ordinary idle path, including guards, faults and revisions.
-        execution.wait(dt, physics)?;
+        execution.wait_ticks(1, physics)?;
         let feedback = execution.observation_feedback()?;
         let (pairs, complete) = trajectory::pairs(feedback);
         let loaded: BTreeSet<_> = pairs

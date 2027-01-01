@@ -1047,7 +1047,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     } else {
                         Value::Null
                     };
-                    capabilities["wait_max_seconds"] = json!(2.0);
+                    capabilities["wait_max_seconds"] = json!(Execution::WAIT_MAX_SECONDS);
                     capabilities["grasp_feasibility"] = json!({"available":request.scope.tcp_site.is_some() && !request.scope.gripper_axes.is_empty() && capabilities["actions"].as_array().is_some_and(|actions|actions.iter().any(|a|!a["completion"]["bilateral"].is_null())),"mode":"frozen_world_kinematic_closure","dynamic_grasp_verified":false});
                     Ok(json!({"observation":observation,"capabilities":capabilities}))
                 }
@@ -1107,32 +1107,21 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                         return Err("Stale wait request".into());
                     }
                     let seconds = command["seconds"].as_f64().ok_or("Missing wait seconds")?;
-                    // Preserve the original wait contract. Optional evidence uses the
-                    // same core hold operation, not a second physical stepping path.
-                    if !seconds.is_finite() || seconds <= 0.0 || seconds > 2.0 {
-                        return Err("Invalid wait duration".into());
-                    }
-                    let mut recorded_observations = Vec::new();
-                    if command["record_observations"] == true {
-                        let dt = unsafe { (*engine.model).opt.timestep };
-                        let steps = (seconds / dt + 1e-9).floor() as usize;
-                        if steps == 0 {
-                            return Err("Wait shorter than one physics step".into());
-                        }
-                        let batch = (0.02 / dt).floor().max(1.0) as usize;
-                        let mut remaining = steps;
-                        while remaining > 0 {
-                            let count = remaining.min(batch);
-                            execution.wait(count as f64 * dt, &mut engine)?;
-                            request.identity.runtime_revision =
-                                execution.runtime_revision().ok_or("Missing revision")?;
-                            recorded_observations
-                                .push(request.project_execution(&config, &execution)?);
-                            remaining -= count;
-                        }
+                    let recorded_observations = if command["record_observations"] == true {
+                        let mut sample = request.clone();
+                        execution
+                            .wait_recorded(seconds, &mut engine, |state| {
+                                sample.identity.runtime_revision = state
+                                    .runtime_revision()
+                                    .ok_or_else(|| err("Missing revision"))?;
+                                sample.project_execution(&config, state)
+                            })?
+                            .into_iter()
+                            .collect::<Result<Vec<_>, _>>()?
                     } else {
                         execution.wait(seconds, &mut engine)?;
-                    }
+                        Vec::new()
+                    };
                     request.identity.runtime_revision =
                         execution.runtime_revision().ok_or("Missing revision")?;
                     let mut result = json!({
@@ -1489,3 +1478,7 @@ mod grasp_state_tests;
 
 #[cfg(test)]
 mod truck_tests;
+
+#[cfg(test)]
+#[path = "wait_tests.rs"]
+mod wait_tests;
