@@ -6,6 +6,9 @@ on:
     branches: [dev]
     paths:
       - .github/workflows/blend-acceptance.yml
+      - crates/forma-core/src/workbench/kernel.rs
+      - crates/forma-core/src/workbench/kernel/**
+      - crates/forma-core/src/workbench/profiles.rs
       - crates/forma-core/src/workbench/blend.rs
       - crates/forma-core/src/workbench/blend/**
       - crates/forma-core/src/guided/cad/step/analytic/blend.rs

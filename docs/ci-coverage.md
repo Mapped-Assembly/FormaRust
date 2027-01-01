@@ -47,21 +47,27 @@ the complete YAML, including unnamed commands and conditions. A matrix job's
 status uses the listed name plus the matrix values. The inventory describes
 what should run. Use job results and artifacts to establish what actually ran.
 
-- [projects.json](../scripts/ci/projects.json) pins 44 project IDs and 107 invalid
-  inputs from the [#417 build](https://github.com/Mapped-Assembly/FormaRust/actions/runs/53067445962)
-  and [#415 installed release](https://github.com/Mapped-Assembly/FormaRust/actions/runs/53051047778).
+- [projects.json](../scripts/ci/projects.json) pins 55 project IDs and 126 invalid
+  inputs after [#416](https://github.com/Mapped-Assembly/FormaRust/pull/416).
+  The [build-tree suite](https://github.com/Mapped-Assembly/FormaRust/actions/runs/53080281948)
+  and [installed Linux suite](https://github.com/Mapped-Assembly/FormaRust/actions/runs/53080282084)
+  cover the same cases. The Linux job joins all six groups and checks production
+  resume evidence for both the bracket and freight orders. Changes to either
+  the manifest or its validator trigger installed qualification.
   Each producer checks its own completed report against that manifest and its
   own revision. Duplicate IDs, changed verdicts, missing controls and broken
   native, headless WASM or Three.js comparisons fail. Keep the original verifiers
   for diagnostics, byte checks and negative-control behavior. Compare any future
-  shards only after merging and checking for duplicate evidence.
+  shards only after merging and checking for duplicate evidence. A failed gate
+  preserves the diagnostic uploads and blocks release staging.
 - [physics.json](../scripts/ci/physics.json) pins 13 trajectory IDs and 21 V3 replay IDs.
   The original first-parent diff and [sparse inputs](ci-checkout.md) still select
   replay. The `execution-coverage` artifact ties run, attempt and tested revision
   to the native and WASM summaries. A PR that exits the replay step early records
   `not-selected`, a push records `push`, and `selected` requires both verified
   replay summaries. Missing evidence never proves execution. Failure logs and
-  the existing diagnostic uploads remain available.
+  the existing diagnostic uploads remain available. A receipt with
+  `verified: false` reports missing or invalid evidence and fails the job.
 
 Run the contract tests from the repository root with Python 3.11+, Node 20+,
 Git and Bash. The JavaScript test evaluates the workflow expressions with
@@ -106,7 +112,9 @@ Elapsed time runs from the first creation to the last update per event.
 Queue time sums creation-to-start across jobs, so parallel waits overlap.
 The longest dependency chain uses active job seconds along `needs` edges
 and the slowest matrix leg. First failure uses the earliest observed failure
-completion, even on a later successful retry. Phase durations are estimates
+completion, even on a later successful retry. In a cancelled job, steps after
+the interruption still count toward runner time and appear in the diagnostics.
+They cannot turn cancellation cleanup into a first failure. Phase durations are estimates
 by step name. Mixed steps count once. Runner seconds are unweighted.
 
 The [#417 historical example](../scripts/ci/timing-example.json) totals 17,013

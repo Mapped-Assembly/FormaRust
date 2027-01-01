@@ -47,6 +47,7 @@ SCOPES = {
     "openforma-adapter/authoring": ("compat-tests + Python 3.12", "pinned OpenForma and OI, guided, 5108", "installed legacy HTTP and browser acceptance"),
     "production-sandboxes/production": ("release + MuJoCo", "production orders", "opaque orders in fresh processes"),
     "release-wheel/installed": ("native archive + WASM", "pinned OI workspace", "exact fixture bytes and platform ABI"),
+    "release-wheel/projects": ("installed Linux + offline WASM", "standalone-linux-x86_64, projects126, production", "native and browser trials by project group, checkpoint and seed evidence"),
     "release-wheel/clean": ("installed archive", "workspace package and HTML kits", "Linux projects.json, MCP, offline restart, publication and replay clock"),
     "step-assemblies/nested": ("native + Workbench + OCP", "STEP assemblies", "clean importer before independent reader"),
     "sync-dev-after-release/sync": ("release automation", "main and dev refs", "fast-forward or request merge"),

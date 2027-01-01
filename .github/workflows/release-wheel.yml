@@ -15,6 +15,8 @@ on:
       - 'scripts/package_demo.py'
       - 'scripts/build-browser.sh'
       - 'scripts/portability/**'
+      - 'scripts/ci/projects.py'
+      - 'scripts/ci/projects.json'
       - 'scripts/html/verify_delivery_branches.py'
       - 'scripts/html/delivery_branch_fixture.py'
       - 'bindings/browser/**'
@@ -160,6 +162,7 @@ jobs:
           python scripts/installed-distribution-test.py dist/forma-workspace-linux-x86_64.tar.gz
           --html-output dist/html --project-group ${{ matrix.group }}
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: projects-${{ matrix.group }}
           path: dist/html/projects/
@@ -223,12 +226,14 @@ jobs:
         if: runner.os == 'Linux'
         run: python scripts/ci/projects.py dist/html/projects/report.json --revision "$GITHUB_SHA"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: offline-html-${{ matrix.platform }}
           path: dist/html/
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: asset-slide-${{ matrix.platform }}
           path: dist/*.asset-slide.json

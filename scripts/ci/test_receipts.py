@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import inventory
 import receipts
@@ -29,6 +30,14 @@ class PhysicsTests(unittest.TestCase):
         folder.mkdir(parents=True, exist_ok=True)
         rows = [dict(id=key, passed=True, host=host) for key in receipts.EXPECTED[suite]]
         (folder / "summary.json").write_text(json.dumps(rows))
+
+    def test_blend_inputs(self) -> None:
+        """Changes that reorder network picks must trigger both blend suites."""
+        for name in ("blend-acceptance", "blend-session"):
+            workflow = inventory.read(inventory.ROOT / f".github/workflows/{name}.yml")
+            paths = workflow["on"]["pull_request"]["paths"]
+            for path in ("kernel.rs", "kernel/**", "profiles.rs"):
+                self.assertIn(f"crates/forma-core/src/workbench/{path}", paths)
 
     def test_decisions(self) -> None:
         """Run the exact workflow shell through the decision, with no simulation."""
@@ -55,6 +64,26 @@ class PhysicsTests(unittest.TestCase):
             subprocess.run(["bash", "-ec", selector], cwd=self.root, env=env, check=True)
             self.assertEqual(self.marker.read_text().strip(),
                              "not-selected" if path.startswith("docs/") else "selected", path)
+
+    def test_failed_replay_keeps_evidence(self) -> None:
+        """A missing release host must fail the job and still leave a diagnostic."""
+        self.marker.write_text("selected")
+        self.write_rows(self.root / "release-native", "release", "native")
+        output = self.root / "target" / "execution-coverage.json"
+        with patch.dict(os.environ, GITHUB_EVENT_NAME="pull_request", GITHUB_SHA="candidate",
+                        GITHUB_RUN_ID="77", GITHUB_RUN_ATTEMPT="2",
+                        GITHUB_STEP_SUMMARY=str(self.root / "summary.md")):
+            with self.assertRaises(FileNotFoundError):
+                receipts.publish(self.root, self.marker, output)
+            failed = json.loads(output.read_bytes())
+            self.assertIs(failed["verified"], False)
+            self.assertIn("release-wasm", failed["error"])
+            self.assertEqual(failed["revision"], "candidate")
+            self.write_rows(self.root / "release-wasm", "release", "wasm")
+            receipts.publish(self.root, self.marker, output)
+            passed = json.loads(output.read_bytes())
+            self.assertIs(passed["verified"], True)
+            self.assertEqual(passed["selection"], "selected")
 
     def test_missing_or_duplicate(self) -> None:
         """Require both host summaries even when a shell step was reported green."""

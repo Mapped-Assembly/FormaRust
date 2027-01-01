@@ -11,6 +11,9 @@
           ],
           "paths": [
             ".github/workflows/blend-acceptance.yml",
+            "crates/forma-core/src/workbench/kernel.rs",
+            "crates/forma-core/src/workbench/kernel/**",
+            "crates/forma-core/src/workbench/profiles.rs",
             "crates/forma-core/src/workbench/blend.rs",
             "crates/forma-core/src/workbench/blend/**",
             "crates/forma-core/src/guided/cad/step/analytic/blend.rs",
@@ -90,7 +93,7 @@
           ]
         }
       },
-      "sha256": "4e0e46d54a97131e3bcead105b2cc5dc66f794f3ab885ed64a1c174c3ec072d1"
+      "sha256": "f8a990e841d51c2a4c21c91ed02167e40a61d2d854132e50df342e1db5fe05da"
     },
     ".github/workflows/blend-session.yml": {
       "name": "Offline Chromium blend sessions",
@@ -108,6 +111,9 @@
           ],
           "paths": [
             ".github/workflows/blend-session.yml",
+            "crates/forma-core/src/workbench/kernel.rs",
+            "crates/forma-core/src/workbench/kernel/**",
+            "crates/forma-core/src/workbench/profiles.rs",
             "crates/forma-core/src/workbench/blend.rs",
             "crates/forma-core/src/workbench/blend/**",
             "crates/forma-core/src/guided/cad/step/analytic/blend.rs",
@@ -152,7 +158,7 @@
           ]
         }
       },
-      "sha256": "a43c36999344ae4ef81836d5d5aead86fd087f7e4564075031ba809ca324297a"
+      "sha256": "8df2ff4ab5e560096e46d4f5e00fe9b0066dedc4f091ce5a68fbb258594150dd"
     },
     ".github/workflows/cad-migration.yml": {
       "name": "CAD migration inventory",
@@ -797,7 +803,7 @@
             "Check physical completion and collision rejection on both hosts",
             "Check grasp feasibility and contact control on both hosts",
             "Replay all 21 V3 closure cases on scheduler, host or input changes [if github.event_name == 'pull_request']",
-            "Check executed trajectory and release cases on both hosts"
+            "Check executed trajectory and release cases on both hosts [if !cancelled()]"
           ],
           "artifacts": [
             {
@@ -971,7 +977,7 @@
               "if": "always()",
               "name": "execution-coverage",
               "path": "target/execution-coverage.json",
-              "if-no-files-found": "warn",
+              "if-no-files-found": "error",
               "retention-days": "14"
             }
           ]
@@ -1000,7 +1006,7 @@
           ]
         }
       },
-      "sha256": "bd1a8358039320712698268d722d247ce06159de1e36150a1f736d0ff024e1d2"
+      "sha256": "53e02adc2cc4e6ebd3547ae30525b2c0b7301bb59d0cdfa43c2f2f068131bc47"
     },
     ".github/workflows/goose-spike.yml": {
       "name": "Goose P0 spike",
@@ -1691,9 +1697,12 @@
             "tests/test_native_authoring.py",
             "fixtures/cad175/cases.json",
             "fixtures/projects126/**",
+            "fixtures/production/*.json",
             "scripts/package_demo.py",
             "scripts/build-browser.sh",
             "scripts/portability/**",
+            "scripts/ci/projects.py",
+            "scripts/ci/projects.json",
             "scripts/html/verify_delivery_branches.py",
             "scripts/html/delivery_branch_fixture.py",
             "bindings/browser/**",
@@ -1709,6 +1718,9 @@
             "crates/forma-core/src/physics.rs",
             "crates/forma-core/src/physics/**",
             "crates/forma-core/src/execution.rs",
+            "crates/forma-core/src/production.rs",
+            "crates/forma-core/src/execution/production.rs",
+            "crates/forma-core/src/execution/production/**",
             "crates/forma-core/src/execution/batch.rs",
             "crates/forma-core/src/execution/assembly.rs",
             "crates/forma-core/src/execution/assembly/**",
@@ -1789,10 +1801,46 @@
             }
           ]
         },
+        "projects": {
+          "name": "projects",
+          "needs": [
+            "installed"
+          ],
+          "if": "success()",
+          "os": "ubuntu-24.04",
+          "matrix": {
+            "group": [
+              "lab",
+              "logistics",
+              "microquad",
+              "mill",
+              "production",
+              "routing"
+            ]
+          },
+          "profile": "installed Linux + offline WASM",
+          "fixtures": "standalone-linux-x86_64, projects126, production",
+          "controls": "native and browser trials by project group, checkpoint and seed evidence",
+          "cases": [
+            "python -m pip install playwright",
+            "Run installed native and offline WASM project trials"
+          ],
+          "artifacts": [
+            {
+              "if": "always()",
+              "name": "projects-${{ matrix.group }}",
+              "path": "dist/html/projects/",
+              "if-no-files-found": "error",
+              "retention-days": "3",
+              "overwrite": "true"
+            }
+          ]
+        },
         "clean": {
           "name": "clean",
           "needs": [
-            "installed"
+            "installed",
+            "projects"
           ],
           "if": "success()",
           "os": "${{ matrix.os }}",
@@ -1813,6 +1861,7 @@
           "controls": "Linux projects.json, MCP, offline restart, publication and replay clock",
           "cases": [
             "Install the offline HTML test driver [if runner.os == 'Linux']",
+            "Verify matrix coverage and negative controls [if runner.os == 'Linux']",
             "Verify two hours of source timestamps with the bundled replay clock [if runner.os == 'Linux']",
             "Verify offline install, plate publication, simulation, MCP and HTML kits",
             "Summarize native and offline WASM measurements [if runner.os == 'Linux']",
@@ -1821,14 +1870,14 @@
           ],
           "artifacts": [
             {
-              "if": "success()",
+              "if": "always()",
               "name": "offline-html-${{ matrix.platform }}",
               "path": "dist/html/",
               "if-no-files-found": "error",
               "retention-days": "14"
             },
             {
-              "if": "success()",
+              "if": "always()",
               "name": "asset-slide-${{ matrix.platform }}",
               "path": "dist/*.asset-slide.json",
               "if-no-files-found": "error"
@@ -1843,7 +1892,7 @@
           ]
         }
       },
-      "sha256": "b6bb8dafd053616f65f396d0b3fceef5579c20d27a472dd9640baae6fff7a482"
+      "sha256": "71f8bd8ba937beff2296aef67c60675063ef7d1e1c752bc94f6a9f101b373b26"
     },
     ".github/workflows/step-assemblies.yml": {
       "name": "Offline STEP assembly import",

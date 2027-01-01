@@ -75,6 +75,27 @@ class TimingTests(unittest.TestCase):
         self.assertEqual(result["runner_s"], 28)
         self.assertEqual(result["longest_chain"]["runner_s"], 18)
 
+    def test_cancelled_push_cleanup(self) -> None:
+        """Keep cancelled-run diagnostics and costs without reporting a false failure."""
+        build = job("build", 1, 12)
+        upload = interval("Run actions/upload-artifact@v4", 10, 12, "failure")
+        build.update(conclusion="cancelled", steps=[
+            interval("Build service", 1, 10, "cancelled"), upload,
+        ])
+        push = dict(run(build), event="push", conclusion="cancelled")
+        result = timings.event_report([push], BASE["workflows"])
+        self.assertIsNone(result["first_failure_s"])
+        self.assertEqual((result["runner_s"], result["upload_s"]), (11, 2))
+        steps = result["runs"][0]["jobs"][0]["nonpassing_steps"]
+        self.assertEqual([s["conclusion"] for s in steps], ["cancelled", "failure"])
+
+        build["steps"].insert(0, interval("Verify inputs", 1, 2, "failure"))
+        build["steps"][1]["started_at"] = stamp(2)
+        self.assertEqual(timings.event_report([push], BASE["workflows"])["first_failure_s"], 2)
+        build.update(conclusion="failure", steps=[upload])
+        push["conclusion"] = "failure"
+        self.assertEqual(timings.event_report([push], BASE["workflows"])["first_failure_s"], 12)
+
     def test_unknown_or_stale_data(self) -> None:
         """Flag changed job names and reject unrelated revisions."""
         pr = run(job("renamed", 3, 9))

@@ -3,6 +3,7 @@
 import json
 import unittest
 
+import inventory
 import projects
 
 
@@ -19,9 +20,39 @@ class ProjectCoverage(unittest.TestCase):
     def test_complete(self) -> None:
         """Either producer may report the full inventory in any order."""
         self.report["rejected_inputs"].reverse()
-        self.assertEqual(len(self.report["cases"]), 44)
-        self.assertEqual(len(set(self.report["rejected_inputs"])), 107)
+        self.assertEqual(len(self.report["cases"]), 55)
+        self.assertEqual(len(set(self.report["rejected_inputs"])), 126)
         projects.check(self.report, "new")
+
+    def test_installed_report_gate(self) -> None:
+        """Exercise validator-only changes and preserve evidence on a failed check."""
+        workflow = inventory.read(inventory.ROOT / ".github/workflows/release-wheel.yml")
+        paths = workflow["on"]["pull_request"]["paths"]
+        for name in ("projects.py", "projects.json"):
+            self.assertIn(f"scripts/ci/{name}", paths)
+        steps = workflow["jobs"]["clean"]["steps"]
+        check, = (i for i, step in enumerate(steps) if "scripts/ci/projects.py" in step.get("run", ""))
+        stage, = (i for i, step in enumerate(steps) if "scripts/stage_release.py" in step.get("run", ""))
+        self.assertLess(check, stage)
+        self.assertEqual(steps[check]["if"], "runner.os == 'Linux'")
+        self.assertEqual(steps[stage].get("if", "success()"), "success()")
+        for prefix in ("offline-html-", "asset-slide-"):
+            upload, = (s for s in steps if s.get("with", {}).get("name", "").startswith(prefix))
+            self.assertEqual(upload["if"], "always()")
+            self.assertEqual(upload["with"]["if-no-files-found"], "error")
+
+    def test_production_evidence(self) -> None:
+        """Both interrupted production trials must survive the installed join."""
+        cases = self.report["cases"]
+        for name in ("brackets-clear", "gantry-freight-clear"):
+            with self.subTest(case=name):
+                resume = cases[name].pop("production_resume")
+                with self.assertRaisesRegex(ValueError, "production_resume"):
+                    projects.check(self.report)
+                cases[name]["production_resume"] = resume
+        cases["brackets-weak-press"]["motion"] = "completed"
+        with self.assertRaisesRegex(ValueError, "brackets-weak-press.motion"):
+            projects.check(self.report)
 
     def test_case_ids(self) -> None:
         """Reject duplicate JSON keys and substitutions even at unchanged counts."""

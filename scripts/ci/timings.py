@@ -107,8 +107,15 @@ def job_report(job: Record, warnings: list[str], failures: list[str]) -> Record:
     if job["conclusion"] == "skipped":
         return row
     steps = job.get("steps") or []
-    failures.extend(item["completed_at"] for item in [job, *steps]
-                    if item.get("completed_at") and item["conclusion"] in FAILURES)
+    # An interrupted runner can still execute always() uploads. Preserve their
+    # outcomes and runner cost, but distinguish them from failures before a stop.
+    if job.get("completed_at") and job["conclusion"] in FAILURES:
+        failures.append(job["completed_at"])
+    for step in steps:
+        if job["conclusion"] == "cancelled" and step["conclusion"] == "cancelled":
+            break
+        if step.get("completed_at") and step["conclusion"] in FAILURES:
+            failures.append(step["completed_at"])
     if not job["started_at"] or not job["completed_at"]:
         warnings.append(f"{job['id']}: missing job interval, excluded from totals")
         return row

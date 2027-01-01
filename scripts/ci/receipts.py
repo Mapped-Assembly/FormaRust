@@ -38,15 +38,28 @@ def collect(root: Path, marker: Path, event: str) -> dict[str, Any]:
     return results
 
 
-def main() -> None:
-    """Publish the tested revision and case IDs alongside the existing evidence."""
-    evidence = collect(Path("/tmp"), Path(os.environ["RUNNER_TEMP"]) / "replay-selection",
-                       os.environ["GITHUB_EVENT_NAME"])
-    evidence.update(revision=os.environ["GITHUB_SHA"], run=os.environ["GITHUB_RUN_ID"],
-                    attempt=os.environ["GITHUB_RUN_ATTEMPT"])
-    Path("target/execution-coverage.json").write_text(json.dumps(evidence, indent=2) + "\n")
+def publish(root: Path, marker: Path, output: Path) -> None:
+    """Persist an explicit failure receipt before propagating any validation error."""
+    event = os.environ["GITHUB_EVENT_NAME"]
+    identity = dict(revision=os.environ["GITHUB_SHA"], run=os.environ["GITHUB_RUN_ID"],
+                    attempt=os.environ["GITHUB_RUN_ATTEMPT"], event=event)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        evidence = collect(root, marker, event)
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        failure = dict(identity, verified=False, error=str(error))
+        output.write_text(json.dumps(failure, indent=2) + "\n")
+        raise
+    evidence.update(identity, verified=True)
+    output.write_text(json.dumps(evidence, indent=2) + "\n")
     with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as out:
         print(f"Both trajectory hosts verified. Release replay selection was {evidence['selection']}.", file=out)
+
+
+def main() -> None:
+    """Publish the tested revision and case IDs alongside the existing evidence."""
+    publish(Path("/tmp"), Path(os.environ["RUNNER_TEMP"]) / "replay-selection",
+            Path("target/execution-coverage.json"))
 
 
 if __name__ == "__main__":
