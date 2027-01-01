@@ -18,6 +18,7 @@ class MatchTests(unittest.TestCase):
 
     def setUp(self) -> None:
         """Create the exact same-repository, same-tree merge case."""
+        self.enterContext(redirect_stdout(StringIO()))
         repo = dict(id=12, full_name="org/repo", default_branch="main", fork=False)
         self.event = dict(repository=repo, ref="refs/heads/fix/one", after="head", deleted=False)
         self.env = dict(GITHUB_EVENT_NAME="push", GITHUB_RUN_ATTEMPT="1", GITHUB_REF_PROTECTED="false",
@@ -101,6 +102,38 @@ class MatchTests(unittest.TestCase):
                     dict(parents=[{"sha": "other"}, {"sha": "head"}]))
         self.reject(self.dev, dict(object={"sha": "new-base"}))
 
+    @patch("overlap.time.sleep")
+    def test_delayed_index(self, sleep: Mock) -> None:
+        """A late match still requires every check, including job status and the live dev tip."""
+        empty = dict(total_count=0, workflow_runs=[])
+        self.push["pull_requests"] = [self.link]
+        for after, tip, jobs, expected in (
+            (self.runs, self.dev, self.jobs, 82),
+            (self.runs, dict(object={"sha": "newer"}), self.jobs, None),
+            (self.runs, self.dev, dict(total_count=1, jobs=[dict(self.job, status="queued")]), None),
+            (empty, self.dev, self.jobs, None),
+            (dict(total_count=2, workflow_runs=[self.run, self.run]), self.dev, self.jobs, None),
+        ):
+            api = Mock(side_effect=[self.push, empty, after, self.live, self.merge, tip, jobs])
+            self.assertEqual(match(self.event, self.env, self.checkout, api), expected)
+            sleep.assert_called_once_with(10)
+            self.assertEqual(api.call_args_list[1], api.call_args_list[2])
+            sleep.reset_mock()
+
+    @patch("overlap.time.sleep")
+    def test_no_wait(self, sleep: Mock) -> None:
+        """Never wait on unlinked pushes, ambiguous results or direct API failures."""
+        empty = dict(total_count=0, workflow_runs=[])
+        for links in ([], [self.link, self.link], [dict(self.link, base={"ref": "main"})]):
+            api = Mock(side_effect=[dict(self.push, pull_requests=links), empty])
+            self.assertIsNone(match(self.event, self.env, self.checkout, api))
+        self.push["pull_requests"] = [self.link]
+        self.assertEqual(match(self.event, self.env, self.checkout, self.reader()), 82)
+        self.reject(self.runs, dict(total_count=2), dict(workflow_runs=[]))
+        with self.assertRaises(OSError):
+            match(self.event, self.env, self.checkout, Mock(side_effect=[self.push, OSError()]))
+        sleep.assert_not_called()
+
     def test_job(self) -> None:
         """The corresponding job must be running in this PR's first attempt."""
         self.reject(self.jobs, dict(total_count=0, jobs=[]), dict(total_count=2),
@@ -114,7 +147,7 @@ class MatchTests(unittest.TestCase):
             event, output = Path(tmp) / "event", Path(tmp) / "output"
             event.write_text(json.dumps(self.event))
             with patch.dict(os.environ, self.env, GITHUB_EVENT_PATH=str(event), GITHUB_OUTPUT=str(output)), \
-                    patch("overlap.checkout", return_value=self.checkout), redirect_stdout(StringIO()):
+                    patch("overlap.checkout", return_value=self.checkout):
                 reader = self.reader()
                 with patch("overlap.subprocess.check_output", side_effect=lambda *a, **kw: json.dumps(reader())):
                     main()

@@ -13,13 +13,16 @@ All PR checks still run on the merge candidate, including PR-only jobs and steps
 |---|---|
 | First PR attempt | A workflow shares a group only with its own PR number. A newer invocation cancels obsolete work. Different PRs, including forks with identical branch names, have separate groups. |
 | First feature push with a matching PR to dev | The push can skip its own duplicate `validate`, `physics` or `authoring` job before it starts. The corresponding PR job must already be running. |
-| Direct push with no active match, changed merge tree or unavailable evidence | The push runs independently. The probe never waits for a PR to open or a job to start. |
+| Direct push with no active match, changed merge tree or unavailable evidence | The push runs independently. Unlinked pushes proceed without waiting for a PR to open. |
 | Default branch, dev, main, protected ref, release/*, tag, manual dispatch, schedule or rerun | No duplicate suppression. The existing release synchronization lock remains in place. |
 
 The read-only probe runs on the feature push. It compares the checked-out commit
 and tree with a single in-progress first PR attempt of the same workflow created
-within 120 seconds after the push run. The source repository, branch, head SHA,
-PR number, target and base SHA must agree. The live merge must have the exact
+within 120 seconds after the push run. If the push already links one matching PR
+to dev and the first lookup returns zero active runs, the probe refreshes that
+metadata once after 10 seconds. It never retries a test or accepts a queued job.
+The source repository, branch, head SHA, PR number, target and base SHA must
+agree. The live merge must have the exact
 ordered parents and the same Git tree as the push. The probe checks the current
 dev tip separately because the PR can still report an old base after another
 change lands. It then checks that the corresponding PR job is actually running.

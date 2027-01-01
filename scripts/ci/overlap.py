@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
@@ -29,6 +30,21 @@ def api(endpoint: str) -> Record:
 def checkout() -> list[str]:
     """Read the actual push commit and tree without fetching PR code."""
     return subprocess.check_output(["git", "rev-parse", "HEAD", "HEAD^{tree}"], text=True).split()
+
+
+def active_runs(root: str, push: Record, read: Reader) -> Record:
+    """Allow one refresh for an already linked PR while Actions indexes its runs."""
+    endpoint = (f"{root}/actions/workflows/{push['workflow_id']}/runs"
+                f"?event=pull_request&head_sha={push['head_sha']}&status=in_progress&per_page=2")
+    data = read(endpoint)
+    links = push.get("pull_requests", [])
+    if (data["total_count"] == 0 and data["workflow_runs"] == [] and len(links) == 1
+            and links[0]["base"]["ref"] == "dev" and links[0]["head"]["sha"] == push["head_sha"]
+            and links[0]["head"]["ref"] == push["head_branch"]):
+        print("Linked PR has no visible active run yet. Refreshing metadata once in 10 seconds.")
+        time.sleep(10)
+        data = read(endpoint)
+    return data
 
 
 def same_candidate(root: str, link: Record, repo_id: int, branch: str,
@@ -64,6 +80,7 @@ def match(event: Record, env: dict[str, str], commits: list[str],
             or branch in {"dev", "main", source["default_branch"]} or branch.startswith("release/")
             or source["fork"] or source["full_name"] != repo or event["ref"] != ref
             or event["deleted"] or sha != event["after"] or sha != env["GITHUB_SHA"]):
+        print("The checkout or push event is not eligible for sharing.")
         return None
 
     root = f"repos/{repo}"
@@ -73,10 +90,11 @@ def match(event: Record, env: dict[str, str], commits: list[str],
             or push["event"] != "push" or push["run_attempt"] != 1
             or push["status"] != "in_progress" or push["head_sha"] != sha
             or push["head_branch"] != branch or push["head_repository"]["full_name"] != repo):
+        print("Push run metadata does not confirm this active attempt.")
         return None
-    data = read(f"{root}/actions/workflows/{push['workflow_id']}/runs"
-                f"?event=pull_request&head_sha={sha}&status=in_progress&per_page=2")
+    data = active_runs(root, push, read)
     if data["total_count"] != 1 or len(data["workflow_runs"]) != 1:
+        print("Expected exactly one visible active PR run.")
         return None
     run = data["workflow_runs"][0]
     age = datetime.fromisoformat(run["created_at"]) - datetime.fromisoformat(push["created_at"])
@@ -85,8 +103,10 @@ def match(event: Record, env: dict[str, str], commits: list[str],
             or run["workflow_id"] != push["workflow_id"] or run["head_sha"] != sha
             or run["run_attempt"] != 1 or not 0 <= age.total_seconds() <= 120
             or len(run["pull_requests"]) != 1):
+        print("PR run does not identify one fresh matching candidate.")
         return None
     if not same_candidate(root, run["pull_requests"][0], source["id"], branch, sha, tree, read):
+        print("PR, merge tree or dev tip changed.")
         return None
 
     # An active workflow alone is insufficient if its corresponding job was skipped.
@@ -94,10 +114,12 @@ def match(event: Record, env: dict[str, str], commits: list[str],
     jobs = read(f"{root}/actions/runs/{run_id}/jobs?per_page=100")
     owners = [job for job in jobs["jobs"] if job["name"] == SHARED[path]]
     if jobs["total_count"] != len(jobs["jobs"]) or len(owners) != 1:
+        print("Expected exactly one corresponding job in a complete PR job list.")
         return None
     job = owners[0]
     if (job["status"] != "in_progress" or job["run_id"] != run_id
             or job["run_attempt"] != 1 or job["head_sha"] != sha):
+        print("Corresponding first-attempt PR job is not active on this commit.")
         return None
     return run_id
 
