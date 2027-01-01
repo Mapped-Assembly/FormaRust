@@ -1,5 +1,42 @@
 # FormaRust
 
+**Give your coding agent a machine to build.** FormaRust lets it design editable parts, assemble them and run a simulation you can control in a browser.
+
+[![Meridian. Three nested rings and a blue globe turn inside a fixed brass frame. Four dials track the hinge angles.](docs/meridian/Meridian.webp)](docs/meridian/Meridian.html?raw=true)
+
+**[Download Meridian](docs/meridian/Meridian.html?raw=true)** · [Inspect the 3D model on GitHub](docs/meridian/preview.md) · [How it works](docs/meridian/README.md)
+
+Meridian is a 264-part armillary sphere. The animation shows one cycle. To run it yourself, open the downloaded HTML offline and press **M** to cut motor power. Watch what the off-center moon does to the inner ring. Press **M** again, select the **Ecliptic** dial to hold that joint and press **R** to reverse the others.
+
+## Send this to your coding agent
+
+Give your preferred coding agent this repository and the prompt below. The [Meridian guide](docs/meridian/README.md) shows where to find the model, motor controls and simulation clock.
+
+```text
+Use https://github.com/Mapped-Assembly/FormaRust and read docs/meridian/README.md.
+Add a brake to Meridian that I can operate with the B key. Keep the pedestal
+fixed. Apply braking torque to the lunar joint while the other motors run.
+Give me an offline HTML file I can try. Measure how far the joint turns
+before it stops at 1× and 2× speed, then show me how you tested it.
+```
+
+<details>
+<summary><strong>Try another project</strong> · Drive a forklift through a working warehouse</summary>
+
+In [Blindspot](https://isayahc.github.io/projects/blindspot.html), select **Free traffic** and **Manual**. Drive forklift 07 to Dock 03 with **WASD**, brake with **Space** and change cameras with **C**. Workers and carts keep moving while you drive.
+
+```text
+Use https://github.com/Mapped-Assembly/FormaRust to build a warehouse
+where I control one forklift. Keep workers and carts moving independently.
+Put a crossing behind a stack of crates. Let me drive the same traffic
+scenario twice, with and without automatic braking. Show the closest
+approach and arrival time for each run. Give me a playable offline HTML file.
+```
+
+</details>
+
+## Getting started
+
 FormaRust is the Rust implementation of Forma for CAD authoring, assembly and simulation. The standalone workspace runs without a legacy CAD installation. [What changed in 0.3.0](docs/release-0.3.0.md) · [Installation and migration](docs/workspace-launcher.md)
 
 [Build the standalone Forma Studio HTML](docs/studio.md#standalone-browser-edition). Open it offline, select a local GGUF model and describe a machine. Rust/WASM generates the CAD and runs the simulation with MuJoCo inside the browser. The [service-backed edition](docs/studio.md#service-backed-edition-on-linux-or-wsl2) remains available.
