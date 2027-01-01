@@ -1,0 +1,299 @@
+{
+  "artifacts": [
+    {
+      "path": "model.xml",
+      "sha256": "9d9f7ce5b379a9412888f49d7939fa8995c912870ca12452bc0c4bbd81a80f24"
+    }
+  ],
+  "bindings": {
+    "axis-x": {
+      "actuator": "servo-x",
+      "joint": "axis-x",
+      "control": "position"
+    },
+    "axis-y": {
+      "actuator": "servo-y",
+      "joint": "axis-y",
+      "control": "position"
+    },
+    "axis-z": {
+      "actuator": "servo-z",
+      "joint": "axis-z",
+      "control": "position"
+    },
+    "axis-left": {
+      "actuator": "servo-left",
+      "joint": "axis-left",
+      "control": "position"
+    },
+    "axis-right": {
+      "actuator": "servo-right",
+      "joint": "axis-right",
+      "control": "position"
+    }
+  },
+  "definition": {
+    "machine_id": "cartesian-gantry",
+    "axes": [
+      {
+        "axis_id": "axis-x",
+        "label": "Bridge",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 300,
+        "neutral": 0,
+        "max_rate": 550
+      },
+      {
+        "axis_id": "axis-y",
+        "label": "Trolley",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 220,
+        "neutral": 0,
+        "max_rate": 550
+      },
+      {
+        "axis_id": "axis-z",
+        "label": "Quill",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 172,
+        "neutral": 0,
+        "max_rate": 320
+      },
+      {
+        "axis_id": "axis-left",
+        "label": "Left finger",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 11,
+        "neutral": 0,
+        "max_rate": 90
+      },
+      {
+        "axis_id": "axis-right",
+        "label": "Right finger",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 11,
+        "neutral": 0,
+        "max_rate": 90
+      }
+    ]
+  },
+  "format": "forma.mujoco-joints",
+  "instance_controls": {
+    "instances": {
+      "gantry": {
+        "action": "run-gantry",
+        "asset_id": "brackets-gantry-cell",
+        "asset_version": 1,
+        "source_digest": "9d9f7ce5b379a9412888f49d7939fa8995c912870ca12452bc0c4bbd81a80f24",
+        "body": "mount",
+        "axis": "axis-x",
+        "primary_link": "bridge",
+        "additional_axes": {
+          "axis-y": "trolley",
+          "axis-z": "head",
+          "axis-left": "left",
+          "axis-right": "right"
+        }
+      }
+    },
+    "run_id": "boot-gantry-0-run",
+    "scene_id": "gantry-brackets",
+    "scene_revision": 4,
+    "world_id": "workshop"
+  },
+  "interactive_actions": [
+    "run-gantry"
+  ],
+  "model": "model.xml",
+  "version": 1,
+  "live_production": {
+    "owner": "gantry",
+    "order": {
+      "machines": [
+        "bench",
+        "drill-press",
+        "assembly-station"
+      ],
+      "stock": {
+        "blank": 2,
+        "fixture-plate": 1,
+        "bushing": 1,
+        "bolt": 2
+      },
+      "goal": {
+        "bracket": 2
+      },
+      "state_limit": 256,
+      "operations": [
+        {
+          "id": "fasten",
+          "machine": "assembly-station",
+          "inputs": {
+            "drilled-blank": 1,
+            "bolt": 1
+          },
+          "outputs": {
+            "bracket": 1
+          }
+        },
+        {
+          "id": "drill",
+          "machine": "drill-press",
+          "tools": {
+            "jig": 1
+          },
+          "inputs": {
+            "blank": 1
+          },
+          "outputs": {
+            "drilled-blank": 1
+          }
+        },
+        {
+          "id": "assemble-jig",
+          "machine": "bench",
+          "inputs": {
+            "fixture-plate": 1,
+            "bushing": 1
+          },
+          "outputs": {
+            "jig": 1
+          }
+        },
+        {
+          "id": "buy-prefabricated",
+          "machine": "supplier",
+          "inputs": {
+            "purchase-credit": 1
+          },
+          "outputs": {
+            "bracket": 1
+          }
+        }
+      ]
+    },
+    "gantry": {
+      "floor": "floor",
+      "left": "left",
+      "right": "right",
+      "height_mm": 185,
+      "close_mm": 9,
+      "gap_mm": 2,
+      "units": [
+        {
+          "resource": "fixture-plate",
+          "body": "plate-1",
+          "cell_mm": [
+            120,
+            200
+          ]
+        },
+        {
+          "resource": "bushing",
+          "body": "bushing-1",
+          "cell_mm": [
+            200,
+            200
+          ]
+        },
+        {
+          "resource": "blank",
+          "body": "blank-1",
+          "cell_mm": [
+            40,
+            120
+          ]
+        },
+        {
+          "resource": "bolt",
+          "body": "bolt-1",
+          "cell_mm": [
+            40,
+            40
+          ]
+        },
+        {
+          "resource": "blank",
+          "body": "blank-2",
+          "cell_mm": [
+            280,
+            120
+          ]
+        },
+        {
+          "resource": "bolt",
+          "body": "bolt-2",
+          "cell_mm": [
+            280,
+            40
+          ]
+        }
+      ],
+      "batches": [
+        {
+          "operation": "assemble-jig",
+          "inputs": [
+            "plate-1",
+            "bushing-1"
+          ],
+          "output": "jig-1",
+          "target_mm": [
+            120,
+            200
+          ]
+        },
+        {
+          "operation": "drill",
+          "inputs": [
+            "blank-1"
+          ],
+          "output": "drilled-1",
+          "target_mm": [
+            120,
+            40
+          ]
+        },
+        {
+          "operation": "drill",
+          "inputs": [
+            "blank-2"
+          ],
+          "output": "drilled-2",
+          "target_mm": [
+            200,
+            40
+          ]
+        },
+        {
+          "operation": "fasten",
+          "inputs": [
+            "drilled-1",
+            "bolt-1"
+          ],
+          "output": "bracket-1",
+          "target_mm": [
+            120,
+            40
+          ]
+        },
+        {
+          "operation": "fasten",
+          "inputs": [
+            "drilled-2",
+            "bolt-2"
+          ],
+          "output": "bracket-2",
+          "target_mm": [
+            200,
+            40
+          ]
+        }
+      ]
+    }
+  }
+}

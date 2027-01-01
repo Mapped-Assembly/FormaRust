@@ -1,0 +1,117 @@
+{
+  "frame": {
+    "model_frame": "model",
+    "rotation": [
+      [
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        -1,
+        0
+      ]
+    ],
+    "scene_frame": "scene",
+    "translation_m": [
+      0,
+      0,
+      0
+    ]
+  },
+  "identity": {
+    "configuration_sha256": "8aad2e8a7b82cf165e7640697570f0a056192e925a48d38d95e1bb9c7ead7de1",
+    "epoch": "boot-gantry-0",
+    "runtime_revision": 0,
+    "scene_revision": 4
+  },
+  "scene": {
+    "assets": [
+      {
+        "dimensions_xyz_m": [
+          0.4,
+          0.32,
+          0.48
+        ],
+        "filesystem_version": 1,
+        "id": "freight-gantry-cell",
+        "manifest_path": "assets/freight-gantry-cell/v1/manifest.json",
+        "source_digest": "9caf7b5d214c8845c3c9a8e492bdd2cbf4ea0b16fd8f18c4f38ddcbc9bac14cf"
+      }
+    ],
+    "coordinates": {
+      "handedness": "right",
+      "units": "m",
+      "up_axis": "Y"
+    },
+    "dependencies": [
+      {
+        "entity_id": "gantry",
+        "id": "guard-gantry",
+        "instance_id": "gantry",
+        "kind": "runtime",
+        "runtime_owner": {
+          "epoch": "boot-gantry-0",
+          "machine_id": "gantry"
+        }
+      }
+    ],
+    "id": "gantry-freight",
+    "instances": [
+      {
+        "asset_id": "freight-gantry-cell",
+        "asset_version": 1,
+        "id": "gantry",
+        "name": "Gantry freight order",
+        "transform": {
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ],
+          "translation_m": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      }
+    ],
+    "regions": [],
+    "revision": 4,
+    "room_width_depth_height_m": [
+      26,
+      8,
+      5
+    ],
+    "schema_version": "0.3.0"
+  },
+  "scope": {
+    "agent_instances": [
+      "gantry"
+    ],
+    "axes": [
+      "axis-x",
+      "axis-y",
+      "axis-z",
+      "axis-left",
+      "axis-right"
+    ],
+    "bodies": {
+      "gantry": "mount"
+    },
+    "control": {
+      "instance_id": "gantry",
+      "run_id": "boot-gantry-0-run",
+      "world_id": "workshop"
+    },
+    "geoms": []
+  }
+}

@@ -42,7 +42,17 @@ def main() -> None:
     parser.add_argument("archive", type=Path)
     parser.add_argument("--reference-output", type=Path, help="Fresh Linux reference evidence directory")
     parser.add_argument("--html-output", type=Path, help="Verify the installed HTML kits after shutdown")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--project-group")
+    selection.add_argument("--project-shards", type=Path)
     args = parser.parse_args()
+    options: list[str] = []
+    if args.project_group is not None:
+        options = ["--project-group", args.project_group]
+    if args.project_shards is not None:
+        options = ["--project-shards", str(args.project_shards.resolve())]
+    if options and (not args.html_output or not sys.platform.startswith("linux")):
+        parser.error("Project partitioning requires Linux and --html-output")
     archive = args.archive.resolve()
     with tempfile.TemporaryDirectory() as directory:
         root=Path(directory);wheels=root/'wheels';wheels.mkdir()
@@ -164,7 +174,7 @@ def main() -> None:
         if args.html_output:
             subprocess.run(
                 [sys.executable, scripts / "portability/verify_release_html.py",
-                 bundle, args.html_output.resolve()],
+                 bundle, args.html_output.resolve(), *options],
                 cwd=root, env=env, check=True, timeout=1500,
             )
         if args.reference_output:

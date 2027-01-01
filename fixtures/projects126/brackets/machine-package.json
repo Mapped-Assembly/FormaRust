@@ -1,0 +1,169 @@
+{
+  "actions": [
+    {
+      "action_id": "run-brackets",
+      "completion": {
+        "conditions": [],
+        "dwell_s": 0.14,
+        "positions": true,
+        "source": "simulated",
+        "timeout_s": 1.65,
+        "tolerance": 0.16
+      },
+      "handler": "move",
+      "parameter_axes": {
+        "axis-feed": "axis-feed",
+        "axis-fixture-plate": "axis-fixture-plate",
+        "axis-jig-press": "axis-jig-press",
+        "axis-quill": "axis-quill",
+        "axis-spindle": "axis-spindle",
+        "axis-collar-1": "axis-collar-1",
+        "axis-key-1": "axis-key-1",
+        "axis-collar-2": "axis-collar-2",
+        "axis-key-2": "axis-key-2"
+      },
+      "parameters": {
+        "axis-feed": {
+          "minimum": 0,
+          "maximum": 198
+        },
+        "axis-fixture-plate": {
+          "minimum": 0,
+          "maximum": 122
+        },
+        "axis-jig-press": {
+          "minimum": 0,
+          "maximum": 15
+        },
+        "axis-quill": {
+          "minimum": 0,
+          "maximum": 54
+        },
+        "axis-spindle": {
+          "minimum": 0,
+          "maximum": 2165
+        },
+        "axis-collar-1": {
+          "minimum": 0,
+          "maximum": 28
+        },
+        "axis-key-1": {
+          "minimum": 0,
+          "maximum": 40
+        },
+        "axis-collar-2": {
+          "minimum": 0,
+          "maximum": 28
+        },
+        "axis-key-2": {
+          "minimum": 0,
+          "maximum": 40
+        }
+      },
+      "rates": {
+        "axis-feed": 240,
+        "axis-fixture-plate": 240,
+        "axis-jig-press": 64,
+        "axis-quill": 80,
+        "axis-spindle": 1600,
+        "axis-collar-1": 96,
+        "axis-key-1": 108,
+        "axis-collar-2": 96,
+        "axis-key-2": 108
+      },
+      "targets": {},
+      "tool_parameters": []
+    }
+  ],
+  "adapter": {
+    "configuration_sha256": "07cd842697d807a53829ddaabadb9b17940f8cb098bdbf4740ea223fc15129d1"
+  },
+  "definition": {
+    "machine_id": "bracket-line",
+    "axes": [
+      {
+        "axis_id": "axis-feed",
+        "label": "Advance stock",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 198,
+        "neutral": 0,
+        "max_rate": 240
+      },
+      {
+        "axis_id": "axis-fixture-plate",
+        "label": "Index drill fixture",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 122,
+        "neutral": 0,
+        "max_rate": 240
+      },
+      {
+        "axis_id": "axis-jig-press",
+        "label": "Seat bushing",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 15,
+        "neutral": 0,
+        "max_rate": 64
+      },
+      {
+        "axis_id": "axis-quill",
+        "label": "Quill feed",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 54,
+        "neutral": 0,
+        "max_rate": 80
+      },
+      {
+        "axis_id": "axis-spindle",
+        "label": "Drill rotation",
+        "unit": "degree",
+        "minimum": 0,
+        "maximum": 2165,
+        "neutral": 0,
+        "max_rate": 1600
+      },
+      {
+        "axis_id": "axis-collar-1",
+        "label": "Press and prove bolt 1",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 28,
+        "neutral": 0,
+        "max_rate": 96
+      },
+      {
+        "axis_id": "axis-key-1",
+        "label": "Key bolt 1",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 40,
+        "neutral": 0,
+        "max_rate": 108
+      },
+      {
+        "axis_id": "axis-collar-2",
+        "label": "Press and prove bolt 2",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 28,
+        "neutral": 0,
+        "max_rate": 96
+      },
+      {
+        "axis_id": "axis-key-2",
+        "label": "Key bolt 2",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 40,
+        "neutral": 0,
+        "max_rate": 108
+      }
+    ]
+  },
+  "format": "forma.machine-package",
+  "version": 1
+}

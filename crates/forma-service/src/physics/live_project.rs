@@ -64,6 +64,10 @@ impl Project {
                 "verified_assembly",
                 vec!["physics.interactive", "inventory"],
             ),
+            None if config.get("live_production").is_some() => (
+                "verified_production",
+                vec!["physics.interactive", "inventory"],
+            ),
             None if config.get("live_process").is_some() => {
                 ("measured_process", vec!["physics.interactive", "inventory"])
             }
@@ -97,7 +101,7 @@ impl Project {
             .as_array()
             .and_then(|items| items.iter().find(|m| m["instance_id"] == self.instance))
             .ok_or("instance: no authorized position action")?;
-        if predicate == "measured_process" {
+        if matches!(predicate, "measured_process" | "verified_production") {
             if !matches!(self.position, Position::Axes(_))
                 || self.unit != "per_axis"
                 || !self.shifts.is_empty()
@@ -345,7 +349,8 @@ fn machine(root: &Path, definition: &[u8], html: bool) -> Result<Trial> {
         .and_then(|moves| moves.last())
         .ok_or("Missing project receipt")?["status"];
     let (accepted, rejection) = if let Some(sequence) = state["inventory"]
-        .get("assembly")
+        .get("production")
+        .or_else(|| state["inventory"].get("assembly"))
         .or_else(|| state["inventory"].get("assay"))
         .or_else(|| state["inventory"].get("routing"))
     {
