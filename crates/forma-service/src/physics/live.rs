@@ -236,13 +236,7 @@ fn execute(
         if config.get("instance_controls").is_some() || config.get("cartesian").is_none() {
             return Err("Live hold requires an idle Cartesian workcell".into());
         }
-        let dt = unsafe { (*engine.model).opt.timestep };
-        if steps == 0 || steps > 100_000 || steps as f64 * dt > 2. {
-            return Err("Hold requires 1 tick to 2 seconds".into());
-        }
-        for _ in 0..steps {
-            run.wait(dt, &mut engine)?;
-        }
+        run.wait_ticks(steps, &mut engine)?;
     } else if let Some(path) = benchmark_out {
         // Time only the requested continuation, excluding reconstruction and
         // checkpoint I/O. A terminal receipt can stop motion before the limit.
