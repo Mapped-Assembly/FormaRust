@@ -244,7 +244,14 @@ def routing_evidence(project: Path, variant: str, start: Json, end: Json, result
     assert route["held"] == 3 - route["verified"]
     stock, trace = route["stock"], route["trace"]
     assert stock["revision"] == len(stock["receipts"])
+    evidence = {
+        "reserve": "reservation", "release": "reservation_release",
+        "receive": "verified_release", "store": "verified_seat",
+        "dispatch": "verified_withdraw", "commit": "verified_reset",
+    }
     for i, receipt in enumerate(stock["receipts"]):
+        assert receipt["engine"] == "mujoco"
+        assert receipt["evidence"] == evidence[receipt["command"]["action"]["kind"]]
         assert receipt["mode"] == "simulated" and receipt["revision"] == i + 1
         assert receipt["command"]["expected_revision"] == i
     assert trace[-1]["tick"] == end["tick"]

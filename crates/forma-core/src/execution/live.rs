@@ -655,6 +655,7 @@ impl Execution {
                     )?;
                 } else if let Some(batch) = &session.batch {
                     let mut replay = batch.snapshot(inventory);
+                    super::receipts::match_legacy(&mut replay, state);
                     super::stage::match_legacy_trace(&mut replay, state, "batch");
                     if replay != *state
                         || !cursor.remaining.is_empty()

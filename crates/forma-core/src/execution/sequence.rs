@@ -136,6 +136,12 @@ impl Sequence {
 
     pub(super) fn verify(&self, state: &Value, running: bool, has_tail: bool) -> Result<(), Error> {
         let mut replay = self.snapshot();
+        if matches!(self, Self::Routing(_)) {
+            super::receipts::match_legacy(
+                &mut replay["routing"]["stock"],
+                &state["routing"]["stock"],
+            );
+        }
         super::stage::match_legacy_trace(&mut replay, state, self.descriptor().inventory);
         // Older process/1 archives predate both window start fields. Compare
         // their entire original trace against the newly adjudicated replay.

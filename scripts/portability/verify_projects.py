@@ -197,7 +197,15 @@ def batch_evidence(project: Path, variant: str, start: Json, end: Json, result: 
     before = start["inventory"]
     assert before["batch"]["status"] == "running" and not before["batch"]["trace"]
     assert not before["history"]["events"]
-    assert all(r["mode"] == "mujoco" for r in stock["receipts"])
+    evidence = {
+        "reserve": "reservation",
+        "dispatch": "settled_at_destination",
+        "receive": "settled_at_dock",
+    }
+    for receipt in stock["receipts"]:
+        assert receipt["engine"] == receipt["mode"] == "mujoco"
+        assert receipt["evidence"] == evidence[receipt["command"]["action"]["kind"]]
+    assert all(r["evidence"] == "reservation" for r in before["receipts"])
     trace = batch["trace"]
     moves = end["moves"]
     assert trace[-1]["tick"] == end["tick"]
