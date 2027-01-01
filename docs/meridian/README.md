@@ -1,8 +1,8 @@
 # Meridian
 
-[Download the offline instrument](Meridian.html?raw=true) · [Inspect the simplified 3D model](preview.md) · [Back to FormaRust](../../readme.md)
+[Open Meridian in your browser](https://isayahc.github.io/projects/meridian.html) · [Download the offline instrument](Meridian.html?raw=true) · [Inspect the simplified 3D model](preview.md) · [Back to FormaRust](../../readme.md)
 
-Open the downloaded HTML in a current browser. The file includes the FormaRust WebAssembly CAD kernel, the Workbench renderer and MuJoCo 4.1.0. It runs locally without a server.
+To run Meridian offline, download the HTML file and open it in your browser. The file includes the FormaRust WebAssembly CAD kernel, the Workbench renderer and MuJoCo 4.1.0. It runs locally without a server.
 
 ## Try it
 
@@ -39,4 +39,4 @@ Use the local file `docs/meridian/Meridian.html` from the checkout. Work on a co
 - Measure elapsed simulation time with `data.time`. Use `data.qpos[2]` and `data.qvel[2]` for the unwrapped angle in radians and velocity in radians per second. The display wraps at 360°.
 - Run both trials from reset. Give each drive time to reach its requested speed, record the speed at braking and state what counts as stopped. Check that releasing the brake lets the drive resume.
 
-The [animation](Meridian.webp) records one cycle at 1.6× from a fixed camera. The [offline instrument](Meridian.html?raw=true) starts at 1×. The bundled CAD kernel was built from [FormaRust e00b020](https://github.com/Mapped-Assembly/FormaRust/tree/e00b0200c42a9f610fccb3b101e639f13f20ca23). The HTML contains the license notices for FormaRust, MuJoCo, DM Sans and Cormorant Garamond.
+The [animation](Meridian.webp) records one cycle at 1.6× from a fixed camera. The [interactive instrument](https://isayahc.github.io/projects/meridian.html) starts at 1×. The bundled CAD kernel was built from [FormaRust e00b020](https://github.com/Mapped-Assembly/FormaRust/tree/e00b0200c42a9f610fccb3b101e639f13f20ca23). The HTML contains the license notices for FormaRust, MuJoCo, DM Sans and Cormorant Garamond.

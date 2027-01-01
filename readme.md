@@ -1,4 +1,4 @@
-![FormaRust — CAD, assembly and simulation. Example 01, Meridian. Three rings and a globe turn inside a fixed brass frame.](docs/meridian/Meridian.webp)
+[![FormaRust — CAD, assembly and simulation. Example 01, Meridian. Three rings and a globe turn inside a fixed brass frame.](docs/meridian/Meridian.webp)](https://isayahc.github.io/projects/meridian.html)
 
 **FormaRust** gives your coding agent the tools to design editable parts, assemble them and run a physics simulation you can control in your browser.
 
@@ -17,9 +17,9 @@ an offline HTML file I can open in a browser and a way to repeat the test.
 
 ## Examples
 
-**01 · Meridian** — [Download the armillary sphere](docs/meridian/Meridian.html?raw=true) · [Inspect the 3D model](docs/meridian/preview.md) · [How it works](docs/meridian/README.md)
+**01 · Meridian** — [Try Meridian in your browser](https://isayahc.github.io/projects/meridian.html) · [Inspect the 3D model](docs/meridian/preview.md) · [How it works](docs/meridian/README.md)
 
-Open the HTML file and press **M** to cut motor power. Watch how the off-center moon pulls on the inner ring.
+Press **M** to cut motor power. Watch how the off-center moon pulls on the inner ring.
 
 <details>
 <summary>Ask your agent to add a brake to Meridian</summary>

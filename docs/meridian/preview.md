@@ -1,8 +1,8 @@
 # Meridian in 3D
 
-[Download the moving instrument](Meridian.html?raw=true) · [Inspect the mechanism](README.md) · [Back to FormaRust](../../readme.md)
+[Open Meridian in your browser](https://isayahc.github.io/projects/meridian.html) · [Inspect the mechanism](README.md) · [Back to FormaRust](../../readme.md)
 
-Drag to rotate the starting pose. This lightweight STL shows 37 of the 264 solids. It omits dial markings and fine trim, and simplifies curved surfaces. Open the offline instrument for the full model and STEP export.
+Drag to rotate the starting pose. This lightweight STL shows 37 of the 264 solids. It omits dial markings and fine trim, and simplifies curved surfaces. Open Meridian for the full model and STEP export.
 
 ```stl
 solid FormaRust
