@@ -13,6 +13,7 @@ mod motion;
 mod process;
 mod production;
 mod program;
+mod recovery;
 mod routing;
 pub(crate) mod sequence;
 mod stock;

@@ -1,6 +1,6 @@
 # Decision review for FormaRust
 
-[Issue 412](https://github.com/Mapped-Assembly/FormaRust/issues/412) contains the original comparisons and pinned source excerpts. The first nine fixes landed on `dev`. R010 covers body contact evidence. The review index below keeps the remaining 80 candidates separate from the 11 safeguards. Deferred rows describe tests to write before combining implementations. They do not establish defects.
+[Issue 412](https://github.com/Mapped-Assembly/FormaRust/issues/412) contains the original comparisons and pinned source excerpts. The first ten fixes landed on `dev`. R011 covers jam recovery. The review index below keeps the remaining 79 candidates separate from the 11 safeguards. Deferred rows describe tests to write before combining implementations. They do not establish defects.
 
 ## Merged comparisons
 
@@ -21,11 +21,22 @@ A process archive carrying both process and assembly inventory previously passed
 
 The [wire tags](../crates/forma-core/src/execution/live/profile.rs) remain at version 1. Capture selects the active controller. Import compares the declared profile against the pinned configuration and separately against the saved fields. The [archive tests](../crates/forma-core/src/execution/live/profile_tests.rs) use literal expectations for all twelve tags. The [project comparisons](../scripts/portability/verify_projects.py) exercise actual solver runs. Keep those checks independent.
 
-## R010 body contact evidence
+## R010 body contact evidence ([PR 427](https://github.com/Mapped-Assembly/FormaRust/pull/427/checks))
 
 With both report flags set, removing the bed from the 51st assembly proof sample or the gate from the 35th mill push sample previously allowed the controller to finish the step. An explicit zero could also bypass the missing body check.
 
 The [body contact reader](../crates/forma-core/src/execution/body_contact.rs) checks both completeness flags and each participant’s current X coordinate before using a force. Only then does an omitted pair mean zero. Controllers requiring continuous evidence reject an unknown reading. A single transfer withholds credit for the missing reading and restarts its settling window while retaining any earlier verified push. Geometry contacts keep their separate participant markers.
+
+## R011 jam recovery
+
+The ten-lane controller previously combined any earlier push with one gate reading at timeout. The [shared recovery policy](../crates/forma-core/src/execution/recovery.rs) requires simultaneous driver and gate pressure on the same payload for every tick of the pinned dwell. A dropped reading, a tick gap or a cleared stall breaks the window. Only a timed-out attempt with a permitted clearance can retry, once.
+
+| Controller | Required pressure on both contacts | Required span |
+| --- | --- | --- |
+| Batch | Both positive | Program dwell, 180 ms on the transfer line (91 samples at 2 ms) |
+| Mill | At least the equipment minimum, 30 N in the installed mill | Equipment dwell, 100 ms (35 samples at 3 ms in the boundary test) |
+
+Each batch load tracks each permitted gate independently. The trace lists qualifying obstructions. The mill also requires a stationary skid away from the load point. Recovery leaves the completion and inventory rules unchanged.
 
 ## Deferred follow-ups
 
@@ -33,7 +44,7 @@ Each row scopes a separate comparison. The links identify the workstream or sour
 
 | Audit IDs | Follow-up | Required comparison |
 | --- | --- | --- |
-| R011–R012 | [Contact and recovery](https://github.com/Mapped-Assembly/FormaRust/issues/126) | Interrupt gate pressure for one tick. Compare unknown contact, timeout, recovery permission and physical completion independently. |
+| R012 | [Contact and recovery](https://github.com/Mapped-Assembly/FormaRust/issues/126) | Compare motion completion, physical evidence and the combined stage decision separately for each controller. |
 | R013–R017 | [Inventory and custody](../crates/forma-core/src/factory/inventory.rs) | Trace the same lot from request through completion across a checkpoint. Compare owner, reservation scope, parent lots, event times and the source of physical authority. |
 | R018–R023 | [CAD decisions](https://github.com/Mapped-Assembly/FormaRust/issues/312) | Branch twice from an older plate. Check rotated support, guide margins, zero inertia, unknown finish versions and an inverted second triangle with isolated fixtures. |
 | R024–R031 | [Host behavior](https://github.com/Mapped-Assembly/FormaRust/issues/372) | Check pre-download messaging separately from #411. Compare timeout recovery, invalid feedback, archive limits, missing poses, context restoration, interrupted writes and stale edits on each host. |

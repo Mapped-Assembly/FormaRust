@@ -2,10 +2,13 @@
 //! plant. The same observer consumes every sample during live runs and replay.
 mod ledger;
 
-use super::BodyContact;
 use super::{
     fail, instance::Position, live::MAX_TICKS, observed, transfer::position, validate_invocation,
     Execution, Feedback, Map,
+};
+use super::{
+    recovery::{RecoveryPolicy, Window},
+    BodyContact,
 };
 use crate::Error;
 use ledger::{Ledger, Recipe};
@@ -128,27 +131,6 @@ struct Measurements {
     lost_support: bool,
     minimum_carriage_n: Option<f64>,
     maximum_drift_mm: f64,
-}
-
-/// Keep the observed start tick independently of the sample count for audit.
-#[derive(Clone, Default)]
-struct Window {
-    first: Option<u64>,
-    samples: u64,
-}
-
-impl Window {
-    fn observe(&mut self, tick: u64, qualifies: bool) {
-        if !qualifies {
-            *self = Self::default();
-        } else {
-            if self.first.is_none_or(|first| first + self.samples != tick) {
-                self.first = Some(tick);
-                self.samples = 0;
-            }
-            self.samples += 1;
-        }
-    }
 }
 
 #[derive(Clone)]
@@ -409,14 +391,16 @@ impl Process {
             }
             m.lost_support |= !supported || !released || m.maximum_drift_mm > e.tolerance_mm;
         }
-        let blocked = phase == Push
-            && m.obstruction_n >= e.minimum_n
-            && m.push_n >= e.minimum_n
+        let stalled = phase == Push
             && stable
             && !at(e.load_x_mm)
             && (f.positions[&e.pusher_axis] - step.position[&e.pusher_axis]).abs()
                 > self.axis_tolerance;
-        self.jam.observe(tick, blocked);
+        let jammed = RecoveryPolicy {
+            minimum_n: e.minimum_n,
+            required_samples: self.required_samples,
+        }
+        .observe(&mut self.jam, tick, stalled, m.push_n, m.obstruction_n);
         let good = match phase {
             Setup => true,
             Weave => {
@@ -499,7 +483,7 @@ impl Process {
         }
         let cause = if ok {
             None
-        } else if self.jam.samples >= self.required_samples {
+        } else if jammed {
             Some("GATE_JAM")
         } else if !completed {
             Some("MOTION_TIMEOUT")
@@ -532,11 +516,7 @@ impl Process {
             } else {
                 self.stage += 1;
             }
-        } else if !completed
-            && !self.retry
-            && self.jam.samples >= self.required_samples
-            && step.clearance.is_some()
-        {
+        } else if !completed && !self.retry && jammed && step.clearance.is_some() {
             self.retry = true;
         } else {
             self.status = "blocked";
