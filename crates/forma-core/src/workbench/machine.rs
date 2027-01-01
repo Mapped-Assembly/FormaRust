@@ -148,6 +148,21 @@ impl Design {
         Ok(json!({"version":1,"motion":motion,"nodes":nodes}).to_string())
     }
 
+    // Resolve the validated feature history in document order. Keep the
+    // original assignments sparse so later stock edits still propagate.
+    pub(super) fn stock_materials(&self) -> BTreeMap<Id, &str> {
+        let mut materials = BTreeMap::new();
+        for node in &self.nodes {
+            let label = if node.material.is_empty() {
+                node.stock_input().map_or("aluminum", |id| materials[&id])
+            } else {
+                node.material.as_str()
+            };
+            materials.insert(node.id, label);
+        }
+        materials
+    }
+
     /// Regenerate the active revision and bind the design bytes to the machine.
     pub fn machine(&self, motion: &str) -> R<String> {
         let motion = motion_type(motion)?;
@@ -165,28 +180,18 @@ impl Design {
             return Err("Create at least one solid".into());
         }
         let document = json!({"version":1,"motion":motion,"nodes":self.nodes}).to_string();
+        let materials = self.stock_materials();
         let mut meta = BTreeMap::new();
         let mut cuts = BTreeMap::<Id, Vec<Value>>::new();
         for n in &self.nodes {
-            let input = match n.feature {
-                Kind::Detail { body, .. }
-                | Kind::Fillet { body, .. }
-                | Kind::Chamfer { body, .. }
-                | Kind::Pocket { body, .. }
-                | Kind::Opening { body, .. } => Some(body),
-                Kind::Boolean { left, .. } => Some(left),
-                _ => None,
-            };
-            let (order, mut name, mut alloy) = input
+            let input = n.stock_input();
+            let (order, mut name) = input
                 .and_then(|id| meta.get(&id).cloned())
-                .unwrap_or((n.id, format!("body_{}", n.id), "aluminum".to_string()));
+                .unwrap_or_else(|| (n.id, format!("body_{}", n.id)));
             if !n.name.is_empty() {
                 name.clone_from(&n.name)
             }
-            if !n.material.is_empty() {
-                alloy.clone_from(&n.material)
-            }
-            meta.insert(n.id, (order, name, alloy));
+            meta.insert(n.id, (order, name));
             let mut features = input
                 .and_then(|id| cuts.get(&id).cloned())
                 .unwrap_or_default();
@@ -234,7 +239,8 @@ impl Design {
         let mut hashes = vec![];
         let mut rows = vec![];
         for (i, b) in bodies.iter().enumerate() {
-            let (_, name, alloy) = &meta[&b.id];
+            let (_, name) = &meta[&b.id];
+            let alloy = materials[&b.id];
             let solid = step::mixed(&shapes[i..=i])?;
             if solid.matches("MANIFOLD_SOLID_BREP(").count()
                 + solid.matches("BREP_WITH_VOIDS(").count()

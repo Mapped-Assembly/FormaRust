@@ -175,6 +175,11 @@ jobs:
         run: |
           bash scripts/build-studio.sh target/agent-studio.html
           python scripts/portability/studio_sessions.py --studio target/agent-studio.html
+      - name: Compare inherited four-bar mass and inertia on native and WASM
+        run: |
+          export FOUR_BAR_MATERIAL_TRACE="$RUNNER_TEMP/four-bar-materials.json"
+          cargo test --locked -p forma-core --test crank_mass
+          node scripts/verify-four-bar-materials.mjs "$FOUR_BAR_MATERIAL_TRACE"
       - name: Verify Workbench reload limits, history and offline draft recovery
         run: |
           export WORKBENCH_RELOAD_TRACE="$RUNNER_TEMP/reload.json"

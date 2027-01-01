@@ -327,19 +327,28 @@ fn place(m: &mut Mesh, a: Pose, bodies: &BTreeMap<Id, Body>, input: [P; 3]) -> R
     }
     Ok(frame)
 }
+impl Node {
+    // A Boolean continues its left stock. Neither the tool, the sketch
+    // nor a placement parent supplies material to a new solid.
+    fn stock_input(&self) -> Option<Id> {
+        match self.feature {
+            Kind::Detail { body, .. }
+            | Kind::Fillet { body, .. }
+            | Kind::Chamfer { body, .. }
+            | Kind::Pocket { body, .. }
+            | Kind::Opening { body, .. } => Some(body),
+            Kind::Boolean { left, .. } => Some(left),
+            _ => None,
+        }
+    }
+}
+
 // Keep a consumed body alive for forks in the history, Boolean operands
 // and placement references, even when it is no longer displayed.
 fn references_body(node: &Node, id: Id) -> bool {
     node.pose.parent == id
-        || match node.feature {
-            Kind::Fillet { body, .. }
-            | Kind::Chamfer { body, .. }
-            | Kind::Detail { body, .. }
-            | Kind::Pocket { body, .. }
-            | Kind::Opening { body, .. } => body == id,
-            Kind::Boolean { left, right, .. } => left == id || right == id,
-            _ => false,
-        }
+        || node.stock_input() == Some(id)
+        || matches!(node.feature, Kind::Boolean { right, .. } if right == id)
 }
 fn build(nodes: &[Node]) -> R<Scene> {
     build_scene(nodes, None)

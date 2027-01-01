@@ -2,7 +2,12 @@
 //! revolute axes the three tree hinges already constrain out-of-plane motion.
 use super::*;
 
-pub(super) fn model(design: &Design, bodies: &[Body], report: &Report, root: Id) -> R<String> {
+pub(super) fn model(
+    materials: &BTreeMap<Id, &str>,
+    bodies: &[Body],
+    report: &Report,
+    root: Id,
+) -> R<String> {
     let graph = &report.resolved;
     let invalid = "Expected a planar four-bar with one driven ground hinge and three free pins";
     let index = graph
@@ -49,12 +54,7 @@ pub(super) fn model(design: &Design, bodies: &[Body], report: &Report, root: Id)
     let mut moving_mass = 0.;
     let mut link = |id: Id, parent: Option<&Constraint>| -> R<String> {
         let body = bodies.iter().find(|b| b.id == id).ok_or(invalid)?;
-        let node = design.nodes.iter().find(|n| n.id == id).ok_or(invalid)?;
-        let (density, color) = material(if node.material.is_empty() {
-            "aluminum"
-        } else {
-            &node.material
-        })?;
+        let (density, color) = material(materials[&id])?;
         let frame = report.frames[&id];
         let base = parent.map_or(
             Frame {
