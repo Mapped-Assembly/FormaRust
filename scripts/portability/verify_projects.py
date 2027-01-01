@@ -675,6 +675,85 @@ def verify_trials(
     return cases
 
 
+def group_for(name: str) -> str:
+    """Keep every intervention together with its nominal project."""
+    if name in ROUTING:
+        return "routing"
+    if name in PRODUCTION:
+        return "production"
+    if name in ("yard", "rotary", "transfer-line", "shipping-yard"):
+        return "logistics"
+    return name
+
+
+GROUPS = sorted({group_for(name) for name in INTERVENTIONS})
+
+
+def run_cases(
+    browser: Browser, service: Path, kit: Path, fixtures: Path, out: Path, only: str | None
+) -> Json:
+    """Run the same physical trials for serial and matrix acceptance."""
+    cases: Json = {}
+    for name, variants in INTERVENTIONS.items():
+        if only not in (None, group_for(name)):
+            continue
+        seeds = set()
+        for variant in ("clear", *variants):
+            key = f"{name}-{variant}"
+            case = trial(browser, service, kit, fixtures / name, out / key, variant)
+            assert case["seed_sha256"] not in seeds
+            seeds.add(case["seed_sha256"])
+            cases[key] = case
+            print(key, case["tick"], case["checkpoint_sha256"], flush=True)
+    return cases
+
+
+def identity(service: Path, kit: Path, chromium: str) -> Json:
+    """Pin reports to the installed native executable, live kit and browser."""
+    return {
+        "service_sha256": digest(service),
+        "runtime": json.loads((kit / "runtime.json").read_bytes()),
+        "chromium": chromium,
+    }
+
+
+def write_shard(
+    browser: Browser, service: Path, kit: Path, fixtures: Path, out: Path, group: str
+) -> None:
+    """Export physical evidence only. The clean job runs all rejection and release gates."""
+    if group not in GROUPS:
+        raise ValueError(group)
+    out.mkdir(parents=True)
+    cases = run_cases(browser, service, kit, fixtures, out, group)
+    report = {**identity(service, kit, browser.version), "group": group, "cases": cases}
+    (out / "shard.json").write_text(json.dumps(report), encoding="utf-8")
+
+
+def collect_cases(shards: Path, out: Path, service: Path, kit: Path, chromium: str) -> Json:
+    """Require the complete partition and verify checkpoint bytes before replay."""
+    pin = identity(service, kit, chromium)
+    cases: Json = {}
+    for group in GROUPS:
+        folder = shards / f"projects-{group}"
+        report = json.loads((folder / "shard.json").read_bytes())
+        expected = {
+            f"{name}-{variant}" for name, variants in INTERVENTIONS.items()
+            if group_for(name) == group for variant in ("clear", *variants)
+        }
+        if report["group"] != group or any(report[k] != v for k, v in pin.items()):
+            raise ValueError(f"Incompatible project evidence for {group}")
+        if set(report["cases"]) != expected or cases.keys() & expected:
+            raise ValueError(f"Incorrect project coverage for {group}")
+        for key, case in report["cases"].items():
+            native = folder / key / "native"
+            if (digest(native / "start.forma.zip") != case["seed_sha256"]
+                    or digest(native / "final.forma.zip") != case["checkpoint_sha256"]):
+                raise ValueError(f"Checkpoint mismatch for {key}")
+            shutil.move(folder / key, out / key)
+            cases[key] = case
+    return cases
+
+
 def verify(
     browser: Browser,
     service: Path,
@@ -683,6 +762,7 @@ def verify(
     out: Path,
     *,
     only: str | None = None,
+    shards: Path | None = None,
 ) -> Json:
     """Test each project and intervention from one installation."""
     out.mkdir(parents=True)
@@ -697,18 +777,11 @@ def verify(
         "| Project | Tick | Measured outcome | Accepted | Three.js draws | No-view draws | Identical saves and reopens |",
         "| --- | ---: | ---: | --- | ---: | ---: | --- |",
     ]
-    groups = dict.fromkeys(ROUTING, "routing") | dict.fromkeys(PRODUCTION, "production")
-    for name, variants in INTERVENTIONS.items():
-        if only not in (None, groups.get(name, name)):
-            continue
-        seeds = set()
-        for variant in ("clear", *variants):
-            key = f"{name}-{variant}"
-            case = trial(browser, service, kit, fixtures / name, out / key, variant)
-            assert case["seed_sha256"] not in seeds
-            seeds.add(case["seed_sha256"])
-            cases[key] = case
-            print(key, case["tick"], case["checkpoint_sha256"], flush=True)
+    if shards is None:
+        cases = run_cases(browser, service, kit, fixtures, out, only)
+    else:
+        assert only is None
+        cases = collect_cases(shards, out, service, kit, browser.version)
     if only in (None, "trials"):
         cases.update(verify_trials(browser, service, kit, fixtures, out))
     for name, check in (
@@ -779,9 +852,7 @@ def verify(
         )
     report = {
         "schema_id": "forma.renderer-independence/1",
-        "service_sha256": digest(service),
-        "runtime": json.loads((kit / "runtime.json").read_bytes()),
-        "chromium": browser.version,
+        **identity(service, kit, browser.version),
         "rejected_inputs": rejections,
         "cases": cases,
     }
