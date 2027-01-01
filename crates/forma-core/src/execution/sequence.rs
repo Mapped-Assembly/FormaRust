@@ -139,7 +139,23 @@ impl Sequence {
     }
 
     pub(super) fn verify(&self, state: &Value, running: bool, has_tail: bool) -> Result<(), Error> {
-        if self.snapshot() != *state || self.running() != running || has_tail {
+        let mut replay = self.snapshot();
+        // Older process/1 archives predate both window start fields. Compare
+        // their entire original trace against the newly adjudicated replay.
+        if matches!(self, Self::Process(_))
+            && state["process"]["trace"].as_array().is_some_and(|rows| {
+                rows.iter().all(|r| {
+                    r.get("settled_first_tick").is_none() && r.get("jam_first_tick").is_none()
+                })
+            })
+        {
+            for row in replay["process"]["trace"].as_array_mut().unwrap() {
+                let fields = row.as_object_mut().unwrap();
+                fields.remove("settled_first_tick");
+                fields.remove("jam_first_tick");
+            }
+        }
+        if replay != *state || self.running() != running || has_tail {
             return Err(fail(match self {
                 Self::Production(_) => "Production evidence or command history differs from replay",
                 Self::Process(_) => "Process evidence or command history differs from replay",

@@ -28,6 +28,21 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
 type Map = BTreeMap<String, f64>;
+/// The first qualifying reading starts the clock. Require enough subsequent
+/// intervals to cover the dwell, even when it ends between solver ticks.
+fn dwell_samples(seconds: f64, timestep: f64) -> u64 {
+    let whole = (seconds / timestep).floor();
+    let extra = u64::from(whole * timestep < seconds);
+    (whole as u64).saturating_add(extra).saturating_add(1)
+}
+
+#[test]
+fn dwell_includes_both_endpoints() {
+    assert_eq!(dwell_samples(0.100, 0.002), 51);
+    assert_eq!(dwell_samples(0.100, 0.003), 35);
+    assert_eq!(dwell_samples(0.001, 0.003), 2);
+}
+
 /// Physics boundary; no task progression or scheduling belongs in an implementation.
 pub trait Physics {
     /// Advance exactly one model timestep using complete axis controls.
