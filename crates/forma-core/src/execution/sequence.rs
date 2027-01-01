@@ -7,6 +7,7 @@ use super::{
     fail,
     instance::{Binding, Position},
     json,
+    live::Profile as LiveProfile,
     process::Process,
     production::Production,
     routing::Router,
@@ -18,32 +19,32 @@ use super::{
 pub(crate) struct Profile {
     pub input: &'static str,
     pub inventory: &'static str,
-    pub profile: &'static str,
+    pub profile: LiveProfile,
 }
 const PRODUCTION: Profile = Profile {
     input: "live_production",
     inventory: "production",
-    profile: "interactive-production/1",
+    profile: LiveProfile::Production,
 };
 const PROCESS: Profile = Profile {
     input: "live_process",
     inventory: "process",
-    profile: "interactive-process/1",
+    profile: LiveProfile::Process,
 };
 const ASSEMBLY: Profile = Profile {
     input: "live_assembly",
     inventory: "assembly",
-    profile: "interactive-assembly/1",
+    profile: LiveProfile::Assembly,
 };
 const ASSAY: Profile = Profile {
     input: "live_assay",
     inventory: "assay",
-    profile: "interactive-assay/1",
+    profile: LiveProfile::Assay,
 };
 const ROUTING: Profile = Profile {
     input: "live_routing",
     inventory: "routing",
-    profile: "interactive-routing/1",
+    profile: LiveProfile::Routing,
 };
 pub(crate) const PROFILES: &[Profile] = &[PRODUCTION, PROCESS, ASSEMBLY, ASSAY, ROUTING];
 
@@ -87,13 +88,7 @@ impl Sequence {
         request: &ActionRequest,
     ) -> Result<(), Error> {
         let (owner, goal) = self.next_goal();
-        let kind = match self {
-            Self::Production(_) => "production",
-            Self::Process(_) => "process",
-            Self::Assembly(_) => "assembly",
-            Self::Routing(_) => "routing",
-            Self::Assay(_) => "assay",
-        };
+        let kind = self.descriptor().inventory;
         let b = binding
             .filter(|b| self.running() && b.target["instance_id"] == owner)
             .ok_or_else(|| fail(&format!("Expected active {kind} owner")))?;
@@ -119,22 +114,23 @@ impl Sequence {
     }
 
     pub(super) fn snapshot(&self) -> Value {
-        match self {
-            Self::Production(p) => json!({"production":p.snapshot()}),
-            Self::Process(p) => json!({"process":p.snapshot()}),
-            Self::Assembly(a) => json!({"assembly":a.snapshot()}),
-            Self::Routing(a) => json!({"routing":a.snapshot()}),
-            Self::Assay(a) => json!({"assay":a.snapshot()}),
-        }
+        let payload = match self {
+            Self::Production(p) => p.snapshot(),
+            Self::Process(p) => p.snapshot(),
+            Self::Assembly(a) => a.snapshot(),
+            Self::Routing(a) => a.snapshot(),
+            Self::Assay(a) => a.snapshot(),
+        };
+        json!({(self.descriptor().inventory):payload})
     }
 
-    pub(super) fn profile(&self) -> &'static str {
+    pub(super) fn descriptor(&self) -> &'static Profile {
         match self {
-            Self::Production(_) => PRODUCTION.profile,
-            Self::Process(_) => PROCESS.profile,
-            Self::Assembly(_) => ASSEMBLY.profile,
-            Self::Routing(_) => ROUTING.profile,
-            Self::Assay(_) => ASSAY.profile,
+            Self::Production(_) => &PRODUCTION,
+            Self::Process(_) => &PROCESS,
+            Self::Assembly(_) => &ASSEMBLY,
+            Self::Routing(_) => &ROUTING,
+            Self::Assay(_) => &ASSAY,
         }
     }
 

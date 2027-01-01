@@ -146,24 +146,20 @@ pub fn checkpoint_manifest(bytes: &[u8]) -> Result<Value, Error> {
         }
         LiveCheckpoint::Machine(cursor) => {
             let mut run = serde_json::to_value(&cursor).map_err(|_| invalid("run"))?;
+            use crate::execution::live::Profile;
             if !(matches!(
-                run["profile"].as_str(),
-                Some(
-                    "interactive-position/1"
-                        | "interactive-transfer/1"
-                        | "interactive-batch/1"
-                        | "interactive-program/1"
-                )
+                cursor.profile,
+                Profile::Position | Profile::Transfer | Profile::Batch | Profile::Program
             ) || crate::execution::sequence::PROFILES
                 .iter()
-                .any(|p| run["profile"] == p.profile))
+                .any(|p| cursor.profile == p.profile))
                 || !cursor.remaining().is_empty()
             {
                 return Err(invalid("run.profile"));
             }
             let config: Value = serde_json::from_slice(&files["configuration.json"])
                 .map_err(|_| invalid("configuration"))?;
-            if run["profile"] == "interactive-program/1" {
+            if cursor.profile == Profile::Program {
                 if run["program"]["status"] != "running" {
                     return Err(invalid("run.program"));
                 }
