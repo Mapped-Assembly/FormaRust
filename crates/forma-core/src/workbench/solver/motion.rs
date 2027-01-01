@@ -99,6 +99,7 @@ impl Design {
             return Err("Resolve interference before joint motion".into());
         }
         let report = scene.solver.take().ok_or("Missing solved frames")?;
+        let materials = self.stock_materials();
         if report.resolved.len() == 4
             && report
                 .resolved
@@ -106,7 +107,7 @@ impl Design {
                 .all(|c| matches!(c.kind, Relation::Revolute))
             && scene.bodies.len() == 4
         {
-            return four_bar::model(self, &scene.bodies, &report, *root);
+            return four_bar::model(&materials, &scene.bodies, &report, *root);
         }
         let graph = report.resolved;
         let mut tree = Tree {
@@ -135,11 +136,7 @@ impl Design {
             else {
                 return Err("Joint motion requires a rectangular profile".into());
             };
-            let (density, color) = material(if n.material.is_empty() {
-                "aluminum"
-            } else {
-                &n.material
-            })?;
+            let (density, color) = material(materials[&b.id])?;
             tree.links.insert(
                 b.id,
                 Link {

@@ -201,8 +201,13 @@ Three MuJoCo hinges form a tree. A connect equality joins independently
 positioned rocker and coupler sites at the fourth pin. The aligned hinges
 preserve planar orientation. The four meshes retain the rounded ends and
 drilled holes. Mass properties come from the solved mesh in each local
-link frame. The active link material defaults to aluminium. Contact uses
-MuJoCo convex hulls, so the pin holes do not provide contact clearance.
+link frame. Inspection and joint motion use the nearest explicit material
+on the link's feature chain. A fillet inherits its input solid's material,
+and a Boolean inherits its left operand's material. New stock defaults to
+aluminium. Saving preserves the original assignments, so changing the stock
+also updates any descendants that still inherit its material.
+
+Contact uses MuJoCo convex hulls, so the pin holes do not provide contact clearance.
 These are ideal pivots in zero gravity, without physical pin hardware.
 
 Use the same native and browser commands above. The 52° initial pose
