@@ -17,6 +17,8 @@ from tempfile import TemporaryDirectory
 from typing import Any
 from zipfile import ZipFile
 
+from production_evidence import PRODUCTION, RESUME_PRODUCTION, production_evidence
+
 Json = dict[str, Any]
 ASSETS = {"viewer", "worker", "forma", "mujoco", "notices"}
 PROFILES = ("live-kit", "delivery-kit")
@@ -44,7 +46,7 @@ def check_package(bundle: Path, service: Path) -> Json:
     assert runtime["native_mujoco"] == runtime["wasm_mujoco_package"] == "4.1.0"
     for project in (
         "yard", "rotary", "transfer-line", "shipping-yard", "locator", "mill", "microquad", "lab",
-        "warehouse", "contention",
+        "warehouse", "contention", *PRODUCTION,
     ):
         for name in (
             "project.json",
@@ -145,7 +147,10 @@ def audit_html(path: Path, kit: Json) -> None:
                     assert sha(raw) == row["files"][member]
 
 
-def exercise(bundle: Path, service: Path, output: Path, report: Json) -> None:
+def exercise(
+    bundle: Path, service: Path, output: Path, report: Json,
+    group: str | None = None, shards: Path | None = None,
+) -> None:
     """Check the installed projects, workcell controls and delivery forks offline."""
     # Bind the shared CLI helpers before their first import. Never fall back
     # to a debug executable from the checkout.
@@ -155,25 +160,35 @@ def exercise(bundle: Path, service: Path, output: Path, report: Json) -> None:
     from instance_motion import SERVICE
     from playwright.sync_api import sync_playwright
     from verify_live_html import qualify
-    from verify_projects import verify as verify_projects
+    from verify_projects import verify as verify_projects, write_shard
     from verify_sequence import exercise as run_sequence
     from verify_sequence import export, references
 
     assert SERVICE.samefile(service)
     kit = bundle / "runtime/live-kit"
     fixtures = bundle / "fixtures/projects126"
-    with TemporaryDirectory() as tmp:
-        report["preflight"] = check_rejections(service, kit, Path(tmp))
+    if group is None:
+        with TemporaryDirectory() as tmp:
+            report["preflight"] = check_rejections(service, kit, Path(tmp))
     with sync_playwright() as pw:
         browser = pw.chromium.launch(
             executable_path=os.getenv("CHROME_PATH"),
             args=["--enable-unsafe-swiftshader", "--use-angle=swiftshader"],
         )
         report["chromium"] = browser.version
+        if group is not None:
+            write_shard(browser, service, kit, fixtures, output / "projects", group)
+            browser.close()
+            return
         report["projects"] = verify_projects(
-            browser, service, kit, fixtures, output / "projects"
+            browser, service, kit, fixtures, output / "projects", shards=shards
         )
         assert report["projects"]["runtime"] == report["kits"]["live-kit"]
+        for name, variants in PRODUCTION.items():
+            assert variants
+            for variant in ("clear", *variants):
+                case = report["projects"]["cases"][f"{name}-{variant}"]
+                assert case["accepted"] == (variant == "clear")
         assert {
             "locator-clear", "locator-missing", "moisture-paired", "moisture-rain-exclusion",
             "mill-clear", "mill-recovered", "mill-blocked", "mill-narrow",
@@ -190,6 +205,9 @@ def exercise(bundle: Path, service: Path, output: Path, report: Json) -> None:
         for case, evidence in report["projects"]["cases"].items():
             folder = output / "projects" / case
             audit_html(folder / "native/world.html", report["kits"]["live-kit"])
+            if case in RESUME_PRODUCTION:
+                assert evidence["production_resume"]["exact_native_checkpoint"]
+                audit_html(folder / "pending/native/world.html", report["kits"]["live-kit"])
             if "retry_fork" in evidence:
                 audit_html(folder / "retry/retry.html", report["kits"]["live-kit"])
             if "proof_resume" in evidence:
@@ -243,7 +261,7 @@ def windows_trials(bundle: Path, service: Path, output: Path) -> Json:
 
     evidence = {}
     kit = bundle / "runtime/live-kit"
-    for name in ("locator", "moisture", "mill", "microquad", "lab", "warehouse", "contention"):
+    for name in ("locator", "moisture", "mill", "microquad", "lab", "warehouse", "contention", *PRODUCTION):
         project = bundle / "fixtures/projects126" / name
         folder = output / name
         reply = subprocess.check_output(
@@ -267,6 +285,8 @@ def windows_trials(bundle: Path, service: Path, output: Path) -> Json:
             evidence[name] = microquad_evidence(project, "clear", runs["start"], runs["final"], result)
         elif name == "mill":
             evidence[name] = mill_evidence(project, "clear", runs["start"], runs["final"], result)
+        elif name in PRODUCTION:
+            evidence[name] = production_evidence(project, "clear", runs["start"], runs["final"], result)
         elif name == "locator":
             evidence[name] = locator_evidence(result["program"], missing=False)
         else:
@@ -323,6 +343,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path)
     parser.add_argument("output", type=Path)
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--project-group")
+    selection.add_argument("--project-shards", type=Path)
     args = parser.parse_args()
     bundle, output = args.bundle.resolve(), args.output.resolve()
     output.mkdir(parents=True)
@@ -331,7 +354,9 @@ def main() -> None:
     )
     report = check_package(bundle, service)
     if sys.platform.startswith("linux"):
-        exercise(bundle, service, output, report)
+        exercise(bundle, service, output, report, args.project_group, args.project_shards)
+        if args.project_group is not None:
+            return
         (output / "summary.md").write_text(summary(report), encoding="utf-8")
     elif os.name == "nt":
         report["native_trials"] = windows_trials(bundle, service, output)

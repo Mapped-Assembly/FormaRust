@@ -1,0 +1,18 @@
+{
+  "schema_id": "forma.workcell-project/1",
+  "configuration_sha256": "fce1c0e917c766055de4487e8e1d722a46bd77cafa3cdcafc4e2cbb730d51eb6",
+  "instance": "gantry",
+  "position": {
+    "axis-x": 0,
+    "axis-y": 0,
+    "axis-z": 0,
+    "axis-left": 0,
+    "axis-right": 0
+  },
+  "unit": "per_axis",
+  "requires": [
+    "physics.interactive",
+    "inventory"
+  ],
+  "acceptance": "verified_production"
+}

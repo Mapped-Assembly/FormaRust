@@ -1,0 +1,288 @@
+{
+  "artifacts": [
+    {
+      "path": "model.xml",
+      "sha256": "636efad5e94ea55e424fcd2a3f1d73d5dbc3ad8d16b87912b0a6cffdc8ef1374"
+    }
+  ],
+  "bindings": {
+    "axis-x": {
+      "actuator": "servo-x",
+      "joint": "axis-x",
+      "control": "position"
+    },
+    "axis-y": {
+      "actuator": "servo-y",
+      "joint": "axis-y",
+      "control": "position"
+    },
+    "axis-z": {
+      "actuator": "servo-z",
+      "joint": "axis-z",
+      "control": "position"
+    },
+    "axis-left": {
+      "actuator": "servo-left",
+      "joint": "axis-left",
+      "control": "position"
+    },
+    "axis-right": {
+      "actuator": "servo-right",
+      "joint": "axis-right",
+      "control": "position"
+    }
+  },
+  "definition": {
+    "machine_id": "cartesian-gantry",
+    "axes": [
+      {
+        "axis_id": "axis-x",
+        "label": "Bridge",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 300,
+        "neutral": 0,
+        "max_rate": 550
+      },
+      {
+        "axis_id": "axis-y",
+        "label": "Trolley",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 220,
+        "neutral": 0,
+        "max_rate": 550
+      },
+      {
+        "axis_id": "axis-z",
+        "label": "Quill",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 172,
+        "neutral": 0,
+        "max_rate": 320
+      },
+      {
+        "axis_id": "axis-left",
+        "label": "Left finger",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 11,
+        "neutral": 0,
+        "max_rate": 90
+      },
+      {
+        "axis_id": "axis-right",
+        "label": "Right finger",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 11,
+        "neutral": 0,
+        "max_rate": 90
+      }
+    ]
+  },
+  "format": "forma.mujoco-joints",
+  "instance_controls": {
+    "instances": {
+      "gantry": {
+        "action": "run-gantry",
+        "asset_id": "shelter-gantry-cell",
+        "asset_version": 1,
+        "source_digest": "636efad5e94ea55e424fcd2a3f1d73d5dbc3ad8d16b87912b0a6cffdc8ef1374",
+        "body": "mount",
+        "axis": "axis-x",
+        "primary_link": "bridge",
+        "additional_axes": {
+          "axis-y": "trolley",
+          "axis-z": "head",
+          "axis-left": "left",
+          "axis-right": "right"
+        }
+      }
+    },
+    "run_id": "boot-gantry-0-run",
+    "scene_id": "gantry-shelter",
+    "scene_revision": 4,
+    "world_id": "workshop"
+  },
+  "interactive_actions": [
+    "run-gantry"
+  ],
+  "model": "model.xml",
+  "version": 1,
+  "live_production": {
+    "owner": "gantry",
+    "order": {
+      "machines": [
+        "driver",
+        "hoist",
+        "winch"
+      ],
+      "stock": {
+        "anchor": 2,
+        "frame": 1,
+        "fly": 1,
+        "line": 1
+      },
+      "goal": {
+        "shelter": 1
+      },
+      "state_limit": 256,
+      "operations": [
+        {
+          "id": "cover",
+          "machine": "winch",
+          "inputs": {
+            "raised": 1,
+            "fly": 1
+          },
+          "outputs": {
+            "shelter": 1
+          }
+        },
+        {
+          "id": "divert",
+          "machine": "driver",
+          "inputs": {
+            "anchor": 1
+          },
+          "outputs": {
+            "spare": 1
+          }
+        },
+        {
+          "id": "haul",
+          "machine": "winch",
+          "inputs": {
+            "rigged": 1
+          },
+          "outputs": {
+            "raised": 1
+          }
+        },
+        {
+          "id": "lift",
+          "machine": "hoist",
+          "inputs": {
+            "base": 1,
+            "frame": 1
+          },
+          "outputs": {
+            "raised": 1
+          }
+        },
+        {
+          "id": "secure",
+          "machine": "driver",
+          "inputs": {
+            "anchor": 2
+          },
+          "outputs": {
+            "base": 1
+          }
+        },
+        {
+          "id": "rig",
+          "machine": "winch",
+          "inputs": {
+            "base": 1,
+            "frame": 1,
+            "line": 1
+          },
+          "outputs": {
+            "rigged": 1
+          }
+        }
+      ]
+    },
+    "gantry": {
+      "floor": "floor",
+      "left": "left",
+      "right": "right",
+      "height_mm": 185,
+      "close_mm": 9,
+      "gap_mm": 2,
+      "units": [
+        {
+          "resource": "anchor",
+          "body": "anchor-1",
+          "cell_mm": [
+            120,
+            40
+          ]
+        },
+        {
+          "resource": "anchor",
+          "body": "anchor-2",
+          "cell_mm": [
+            40,
+            40
+          ]
+        },
+        {
+          "resource": "frame",
+          "body": "frame-1",
+          "cell_mm": [
+            200,
+            120
+          ]
+        },
+        {
+          "resource": "fly",
+          "body": "fly-1",
+          "cell_mm": [
+            40,
+            200
+          ]
+        },
+        {
+          "resource": "line",
+          "body": "line-1",
+          "cell_mm": [
+            280,
+            200
+          ]
+        }
+      ],
+      "batches": [
+        {
+          "operation": "secure",
+          "inputs": [
+            "anchor-1",
+            "anchor-2"
+          ],
+          "output": "base-1",
+          "target_mm": [
+            120,
+            40
+          ]
+        },
+        {
+          "operation": "lift",
+          "inputs": [
+            "base-1",
+            "frame-1"
+          ],
+          "output": "raised-1",
+          "target_mm": [
+            120,
+            40
+          ]
+        },
+        {
+          "operation": "cover",
+          "inputs": [
+            "raised-1",
+            "fly-1"
+          ],
+          "output": "shelter-1",
+          "target_mm": [
+            120,
+            40
+          ]
+        }
+      ]
+    }
+  }
+}

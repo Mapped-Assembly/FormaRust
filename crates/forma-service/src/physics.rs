@@ -196,9 +196,14 @@ impl Engine {
                 || config.get("transfer_contacts").is_some()
                 || config.get("live_process").is_some(),
             config.get("live_program").is_some(),
-            ["live_assembly", "live_assay", "live_routing"]
-                .iter()
-                .any(|k| config.get(k).is_some()),
+            [
+                "live_assembly",
+                "live_assay",
+                "live_routing",
+                "live_production",
+            ]
+            .iter()
+            .any(|k| config.get(k).is_some()),
         );
         engine.bindings = physics::bind(config, &metadata)?;
         if let Some(process) = config.get("live_process") {

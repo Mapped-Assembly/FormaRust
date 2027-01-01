@@ -36,6 +36,7 @@ def _blank_host(html: Path, seed: Path, destination: Path, start_tick: int) -> d
     else:
         assert world["goal"]["status"] == "accepted"
     if world["profile"] in {
+        "interactive-production/1",
         "interactive-program/1", "eco-retention/1", "interactive-process/1",
         "interactive-assembly/1", "interactive-assay/1", "interactive-routing/1",
     }:
@@ -171,6 +172,19 @@ def _inventory_display(page: Page, stock: dict[str, Any]) -> None:
         expect(page.locator("#notice")).to_have_text(
             f"Verified · {assembly['verified']} parts · {assembly['product']}"
             if assembly["verified"] else f"Blocked · {trace[-1]['phase']} · {trace[-1]['cause']} · {assembly['held']} held"
+        )
+    elif "production" in stock:
+        production = stock["production"]
+        receipts = len(production["receipts"])
+        held, lots = production["held"], len(production["lots"])
+        expect(page.locator("#agent")).to_be_hidden()
+        expect(page.locator("#replay")).to_be_hidden()
+        expect(page.locator("#outcome")).to_have_text(production["status"])
+        expect(page.locator("#position")).to_have_text(f"{receipts} / {receipts + held}")
+        expect(page.locator("#progress")).to_have_text(f"{receipts} receipts · {lots} lots")
+        expect(page.locator("#notice")).to_have_text(
+            f"Blocked · {production['trace'][-1]['cause']} · {held} held"
+            if held else f"Verified · {receipts} operations"
         )
     elif "process" in stock:
         process = stock["process"]

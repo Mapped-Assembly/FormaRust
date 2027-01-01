@@ -178,7 +178,7 @@ async function loadMachine(files,packagePath,taskPath,wasmOptions,engineOptions,
   const geomNames=Array.from({length:model.ngeom},(_,i)=>name(5,i));
   const siteNames=Array.from({length:model.nsite},(_,i)=>name(6,i));
   const metadata={joint_bodies:Array.from(model.jnt_bodyid,i=>bodyNames[i]),joint_names:Array.from({length:model.njnt},(_,i)=>name(3,i)),actuator_names:Array.from({length:model.nu},(_,i)=>name(19,i))};
-  const guidedGeometry = config.live_assembly || config.live_assay || config.live_routing;
+  const guidedGeometry = config.live_assembly || config.live_assay || config.live_routing || config.live_production;
   if(config.truck_dispatch || config.transfer_contacts || config.live_program || config.live_process || guidedGeometry){
     Object.assign(metadata,{body_names:bodyNames,geom_names:geomNames,neq:model.neq,ntendon:model.ntendon,gravity:Array.from(model.opt.gravity)});
     for(const key of ['geom_contype','geom_conaffinity','body_parentid','body_pos','body_quat','qpos0','jnt_bodyid','jnt_axis','jnt_pos','geom_bodyid','geom_type','geom_size','geom_pos','geom_quat'])metadata[key]=Array.from(model[key]);

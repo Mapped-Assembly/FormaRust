@@ -1,0 +1,300 @@
+{
+  "artifacts": [
+    {
+      "path": "model.xml",
+      "sha256": "9caf7b5d214c8845c3c9a8e492bdd2cbf4ea0b16fd8f18c4f38ddcbc9bac14cf"
+    }
+  ],
+  "bindings": {
+    "axis-x": {
+      "actuator": "servo-x",
+      "joint": "axis-x",
+      "control": "position"
+    },
+    "axis-y": {
+      "actuator": "servo-y",
+      "joint": "axis-y",
+      "control": "position"
+    },
+    "axis-z": {
+      "actuator": "servo-z",
+      "joint": "axis-z",
+      "control": "position"
+    },
+    "axis-left": {
+      "actuator": "servo-left",
+      "joint": "axis-left",
+      "control": "position"
+    },
+    "axis-right": {
+      "actuator": "servo-right",
+      "joint": "axis-right",
+      "control": "position"
+    }
+  },
+  "definition": {
+    "machine_id": "cartesian-gantry",
+    "axes": [
+      {
+        "axis_id": "axis-x",
+        "label": "Bridge",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 300,
+        "neutral": 0,
+        "max_rate": 550
+      },
+      {
+        "axis_id": "axis-y",
+        "label": "Trolley",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 220,
+        "neutral": 0,
+        "max_rate": 550
+      },
+      {
+        "axis_id": "axis-z",
+        "label": "Quill",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 172,
+        "neutral": 0,
+        "max_rate": 320
+      },
+      {
+        "axis_id": "axis-left",
+        "label": "Left finger",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 11,
+        "neutral": 0,
+        "max_rate": 90
+      },
+      {
+        "axis_id": "axis-right",
+        "label": "Right finger",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 11,
+        "neutral": 0,
+        "max_rate": 90
+      }
+    ]
+  },
+  "format": "forma.mujoco-joints",
+  "instance_controls": {
+    "instances": {
+      "gantry": {
+        "action": "run-gantry",
+        "asset_id": "freight-gantry-cell",
+        "asset_version": 1,
+        "source_digest": "9caf7b5d214c8845c3c9a8e492bdd2cbf4ea0b16fd8f18c4f38ddcbc9bac14cf",
+        "body": "mount",
+        "axis": "axis-x",
+        "primary_link": "bridge",
+        "additional_axes": {
+          "axis-y": "trolley",
+          "axis-z": "head",
+          "axis-left": "left",
+          "axis-right": "right"
+        }
+      }
+    },
+    "run_id": "boot-gantry-0-run",
+    "scene_id": "gantry-freight",
+    "scene_revision": 4,
+    "world_id": "workshop"
+  },
+  "interactive_actions": [
+    "run-gantry"
+  ],
+  "model": "model.xml",
+  "version": 1,
+  "live_production": {
+    "owner": "gantry",
+    "order": {
+      "machines": [
+        "scale",
+        "wrapper",
+        "dock"
+      ],
+      "stock": {
+        "parcel": 3,
+        "pallet": 1,
+        "seal": 1,
+        "manifest": 1
+      },
+      "goal": {
+        "dispatched": 1,
+        "checked": 1
+      },
+      "state_limit": 256,
+      "operations": [
+        {
+          "id": "release",
+          "machine": "dock",
+          "tools": {
+            "manifest": 1
+          },
+          "inputs": {
+            "sealed": 1
+          },
+          "outputs": {
+            "dispatched": 1
+          }
+        },
+        {
+          "id": "wrap",
+          "machine": "wrapper",
+          "inputs": {
+            "pallet": 1,
+            "checked": 2,
+            "seal": 1
+          },
+          "outputs": {
+            "sealed": 1
+          }
+        },
+        {
+          "id": "reject",
+          "machine": "dock",
+          "inputs": {
+            "parcel": 1
+          },
+          "outputs": {
+            "returned": 1
+          }
+        },
+        {
+          "id": "weigh",
+          "machine": "scale",
+          "inputs": {
+            "parcel": 1
+          },
+          "outputs": {
+            "checked": 1
+          }
+        }
+      ]
+    },
+    "gantry": {
+      "floor": "floor",
+      "left": "left",
+      "right": "right",
+      "height_mm": 185,
+      "close_mm": 9,
+      "gap_mm": 2,
+      "units": [
+        {
+          "resource": "parcel",
+          "body": "parcel-1",
+          "cell_mm": [
+            40,
+            200
+          ]
+        },
+        {
+          "resource": "parcel",
+          "body": "parcel-2",
+          "cell_mm": [
+            120,
+            200
+          ]
+        },
+        {
+          "resource": "parcel",
+          "body": "parcel-3",
+          "cell_mm": [
+            200,
+            200
+          ]
+        },
+        {
+          "resource": "pallet",
+          "body": "pallet-1",
+          "cell_mm": [
+            40,
+            40
+          ]
+        },
+        {
+          "resource": "seal",
+          "body": "seal-1",
+          "cell_mm": [
+            40,
+            120
+          ]
+        },
+        {
+          "resource": "manifest",
+          "body": "manifest-1",
+          "cell_mm": [
+            280,
+            200
+          ]
+        }
+      ],
+      "batches": [
+        {
+          "operation": "weigh",
+          "inputs": [
+            "parcel-1"
+          ],
+          "output": "checked-1",
+          "target_mm": [
+            120,
+            120
+          ]
+        },
+        {
+          "operation": "weigh",
+          "inputs": [
+            "parcel-2"
+          ],
+          "output": "checked-2",
+          "target_mm": [
+            200,
+            120
+          ]
+        },
+        {
+          "operation": "weigh",
+          "inputs": [
+            "parcel-3"
+          ],
+          "output": "checked-3",
+          "target_mm": [
+            280,
+            120
+          ]
+        },
+        {
+          "operation": "wrap",
+          "inputs": [
+            "pallet-1",
+            "checked-1",
+            "checked-2",
+            "seal-1"
+          ],
+          "output": "sealed-1",
+          "target_mm": [
+            40,
+            40
+          ]
+        },
+        {
+          "operation": "release",
+          "inputs": [
+            "sealed-1"
+          ],
+          "output": "dispatched-1",
+          "target_mm": [
+            200,
+            40
+          ]
+        }
+      ]
+    }
+  }
+}

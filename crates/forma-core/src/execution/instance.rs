@@ -290,6 +290,9 @@ impl Execution {
             {
                 return Err(fail("Expected one exclusive position sequence"));
             }
+            if let Some(raw) = config.get("live_production") {
+                execution.bind_production(raw)?;
+            }
             if let Some(raw) = config.get("live_assembly") {
                 execution.bind_assembly(raw)?;
             }

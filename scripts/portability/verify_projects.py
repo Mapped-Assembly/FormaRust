@@ -20,11 +20,13 @@ from live_checkpoint import cursor
 from microquad_evidence import mechanics, microquad_evidence
 from mill_evidence import mill_evidence
 from playwright.sync_api import Browser, sync_playwright
+from production_evidence import PRODUCTION, RESUME_PRODUCTION, pending_production, production_evidence
 from project_hosts import compare_hosts
 from project_rejections import (
     check_lab_replay,
     check_microquad_replay,
     check_mill_replay,
+    check_production_replay,
     check_rejections,
     check_routing_replay,
     check_trial_replay,
@@ -95,6 +97,7 @@ INTERVENTIONS = {
         # though the skid eventually arrives inside the dock tolerance.
         "slip": [(".//position[@name='servo-pallet']", "kp", "100000")],
     },
+    **PRODUCTION,
 }
 
 
@@ -359,7 +362,8 @@ def compare_checkpoints(
     final = out / "native/final.forma.zip"
     transfer = result["acceptance"] == "confirmed_transfer"
     automatic = result["acceptance"] in {
-        "confirmed_batch", "measured_process", "verified_assembly", "measured_assay", "verified_routing",
+        "confirmed_batch", "measured_process", "verified_assembly", "measured_assay",
+        "verified_routing", "verified_production",
     }
     study = result["acceptance"] == "retention_gain"
     worker = out / "wasm"
@@ -485,11 +489,13 @@ def trial(
     assert process == (source.name == "mill")
     assembly = spec["acceptance"] == "verified_assembly"
     assert assembly == (source.name == "microquad")
+    production = spec["acceptance"] == "verified_production"
+    assert production == (source.name in PRODUCTION)
     assay = spec["acceptance"] == "measured_assay"
     assert assay == (source.name == "lab")
     routing = spec["acceptance"] == "verified_routing"
     assert routing == (source.name in ROUTING)
-    automatic = batch or process or assembly or assay or routing
+    automatic = batch or process or assembly or assay or routing or production
     assert len(start["moves"]) == 1
     assert start["moves"][0]["request"] == end["moves"][0]["request"]
     assert end["moves"][0]["request"]["parameters"] == (
@@ -499,7 +505,7 @@ def trial(
     assert start.get("lineage", []) == end.get("lineage", [])
     assert end["target"]["instance_id"] == spec["instance"]
     assert end["target"]["configuration_sha256"] == spec["configuration_sha256"]
-    blocked = variant in {"blocked", "departure-jam", "wrong-stop"}
+    blocked = variant in {"blocked", "departure-jam", "wrong-stop", "weak-press", "weak-quill", "no-spin"}
     assert result["accepted"] == (variant in {"clear", "recovered", "mixed", "priority", "reversed"})
     assert result["acceptance"] == spec["acceptance"]
     assert (
@@ -517,6 +523,8 @@ def trial(
         counts = lab_evidence(project, variant, start, end, result)
     elif assembly:
         counts = microquad_evidence(project, variant, start, end, result)
+    elif production:
+        counts = production_evidence(project, variant, start, end, result)
     elif process:
         counts = mill_evidence(project, variant, start, end, result)
     elif batch:
@@ -557,6 +565,10 @@ def trial(
         checks["retry_fork"] = fork_recovery(browser, service, kit, out)
     if assembly and variant == "clear":
         checks["proof_resume"] = resume_proof(browser, service, kit, out, result, end)
+    if f"{source.name}-{variant}" in RESUME_PRODUCTION:
+        mid, resumed = resume_at(browser, service, kit, out, result, "pending", counts["resume_tick"])
+        pending_production(project, mid, end, resumed.pop("initial_feedback"))
+        checks["production_resume"] = resumed
     if assay and variant == "mixed":
         trace = end["inventory"]["assay"]["trace"]
         (short,) = [row for row in trace if row["phase"] == "dispense" and row["round"] == 5]
@@ -663,6 +675,85 @@ def verify_trials(
     return cases
 
 
+def group_for(name: str) -> str:
+    """Keep every intervention together with its nominal project."""
+    if name in ROUTING:
+        return "routing"
+    if name in PRODUCTION:
+        return "production"
+    if name in ("yard", "rotary", "transfer-line", "shipping-yard"):
+        return "logistics"
+    return name
+
+
+GROUPS = sorted({group_for(name) for name in INTERVENTIONS})
+
+
+def run_cases(
+    browser: Browser, service: Path, kit: Path, fixtures: Path, out: Path, only: str | None
+) -> Json:
+    """Run the same physical trials for serial and matrix acceptance."""
+    cases: Json = {}
+    for name, variants in INTERVENTIONS.items():
+        if only not in (None, group_for(name)):
+            continue
+        seeds = set()
+        for variant in ("clear", *variants):
+            key = f"{name}-{variant}"
+            case = trial(browser, service, kit, fixtures / name, out / key, variant)
+            assert case["seed_sha256"] not in seeds
+            seeds.add(case["seed_sha256"])
+            cases[key] = case
+            print(key, case["tick"], case["checkpoint_sha256"], flush=True)
+    return cases
+
+
+def identity(service: Path, kit: Path, chromium: str) -> Json:
+    """Pin reports to the installed native executable, live kit and browser."""
+    return {
+        "service_sha256": digest(service),
+        "runtime": json.loads((kit / "runtime.json").read_bytes()),
+        "chromium": chromium,
+    }
+
+
+def write_shard(
+    browser: Browser, service: Path, kit: Path, fixtures: Path, out: Path, group: str
+) -> None:
+    """Export physical evidence only. The clean job runs all rejection and release gates."""
+    if group not in GROUPS:
+        raise ValueError(group)
+    out.mkdir(parents=True)
+    cases = run_cases(browser, service, kit, fixtures, out, group)
+    report = {**identity(service, kit, browser.version), "group": group, "cases": cases}
+    (out / "shard.json").write_text(json.dumps(report), encoding="utf-8")
+
+
+def collect_cases(shards: Path, out: Path, service: Path, kit: Path, chromium: str) -> Json:
+    """Require the complete partition and verify checkpoint bytes before replay."""
+    pin = identity(service, kit, chromium)
+    cases: Json = {}
+    for group in GROUPS:
+        folder = shards / f"projects-{group}"
+        report = json.loads((folder / "shard.json").read_bytes())
+        expected = {
+            f"{name}-{variant}" for name, variants in INTERVENTIONS.items()
+            if group_for(name) == group for variant in ("clear", *variants)
+        }
+        if report["group"] != group or any(report[k] != v for k, v in pin.items()):
+            raise ValueError(f"Incompatible project evidence for {group}")
+        if set(report["cases"]) != expected or cases.keys() & expected:
+            raise ValueError(f"Incorrect project coverage for {group}")
+        for key, case in report["cases"].items():
+            native = folder / key / "native"
+            if (digest(native / "start.forma.zip") != case["seed_sha256"]
+                    or digest(native / "final.forma.zip") != case["checkpoint_sha256"]):
+                raise ValueError(f"Checkpoint mismatch for {key}")
+            shutil.move(folder / key, out / key)
+            cases[key] = case
+    return cases
+
+
 def verify(
     browser: Browser,
     service: Path,
@@ -671,6 +762,7 @@ def verify(
     out: Path,
     *,
     only: str | None = None,
+    shards: Path | None = None,
 ) -> Json:
     """Test each project and intervention from one installation."""
     out.mkdir(parents=True)
@@ -685,20 +777,15 @@ def verify(
         "| Project | Tick | Measured outcome | Accepted | Three.js draws | No-view draws | Identical saves and reopens |",
         "| --- | ---: | ---: | --- | ---: | ---: | --- |",
     ]
-    for name, variants in INTERVENTIONS.items():
-        if only not in (None, "routing" if name in ROUTING else name):
-            continue
-        seeds = set()
-        for variant in ("clear", *variants):
-            key = f"{name}-{variant}"
-            case = trial(browser, service, kit, fixtures / name, out / key, variant)
-            assert case["seed_sha256"] not in seeds
-            seeds.add(case["seed_sha256"])
-            cases[key] = case
-            print(key, case["tick"], case["checkpoint_sha256"], flush=True)
+    if shards is None:
+        cases = run_cases(browser, service, kit, fixtures, out, only)
+    else:
+        assert only is None
+        cases = collect_cases(shards, out, service, kit, browser.version)
     if only in (None, "trials"):
         cases.update(verify_trials(browser, service, kit, fixtures, out))
     for name, check in (
+        ("production", check_production_replay),
         ("trials", check_trial_replay),
         ("mill", check_mill_replay),
         ("microquad", check_microquad_replay),
@@ -732,6 +819,12 @@ def verify(
                 f"{case['verified']} verified, {case['held']} held, "
                 f"{case['waste_mg']:,} mg waste, {case['cell_mg']:,} mg in cells"
             )
+        elif "operations" in case:
+            outcome = (
+                f"{case['verified']} operations, {case['held']} held, "
+                + (f"{case['transfers']} transfers" if "transfers" in case
+                   else f"{case['brackets']} brackets, {len(case['scrap'])} loose cores")
+            )
         elif "peak_lift_mm" in case:
             if case["accepted"]:
                 outcome = (
@@ -759,9 +852,7 @@ def verify(
         )
     report = {
         "schema_id": "forma.renderer-independence/1",
-        "service_sha256": digest(service),
-        "runtime": json.loads((kit / "runtime.json").read_bytes()),
-        "chromium": browser.version,
+        **identity(service, kit, browser.version),
         "rejected_inputs": rejections,
         "cases": cases,
     }
@@ -773,6 +864,11 @@ def verify(
     if only in (None, "trials"):
         summary.append(
             "Both moisture runs check all five synthetic cases. Only the selected cover determines acceptance."
+        )
+    if only in (None, "production"):
+        summary.append(
+            "All three hosts reopened the gantry under load and a bracket during retention testing. "
+            "Both matched the uninterrupted save. Gantry receipts prove handling of stacked lots."
         )
     if only in (None, "mill"):
         summary.append(
@@ -811,6 +907,10 @@ def main() -> None:
     parser.add_argument("kit", type=Path)
     parser.add_argument("output", type=Path)
     selection = parser.add_mutually_exclusive_group()
+    selection.add_argument(
+        "--production-only", action="store_const", dest="only", const="production",
+        help="Run bracket manufacturing and all three gantry orders",
+    )
     selection.add_argument(
         "--trials-only",
         action="store_const", dest="only", const="trials",

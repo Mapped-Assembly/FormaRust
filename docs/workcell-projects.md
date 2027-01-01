@@ -1,6 +1,6 @@
 # Run a workcell with or without a viewer
 
-The [catalog](demo-catalog.md) distinguishes physical actions from recorded, virtual and scripted steps. Eleven projects share the installed Rust command. The single-carton yard and rotary cell demonstrate individual moves. The ten-carton line and shipping yard run complete batches. The locator assembles and tests a fixture under load. The moisture study compares five paired water balances. The mill meters, cuts, wraps and ships a roll. The microquad stand assembles an 18-piece kit and tests it under load. The lab delivers three bottles and measures blue dye concentrations. The warehouse routes three pallets. The contention fixture splits a shared order between two competing machines.
+The [catalog](demo-catalog.md) distinguishes physical actions from recorded, virtual and scripted steps. The installed Rust command runs all projects below. The single-carton yard and rotary cell demonstrate individual moves. The ten-carton line and shipping yard run complete batches. The locator assembles and tests a fixture under load. The moisture study compares five paired water balances. The mill meters, cuts, wraps and ships a roll. The microquad stand assembles an 18-piece kit and tests it under load. The lab delivers three bottles and measures blue dye concentrations. The bracket cell qualifies two fasteners. Three gantry orders test package handling. The warehouse routes three pallets. The contention fixture splits a shared order between two competing machines.
 
 ## Run from the extracted workspace
 
@@ -15,13 +15,17 @@ BUNDLE="$PWD/forma-demo"
 "$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/locator" locator-result --html "$BUNDLE/runtime/live-kit"
 "$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/moisture" moisture-result --html "$BUNDLE/runtime/live-kit"
 "$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/mill" mill-result --html "$BUNDLE/runtime/live-kit"
+"$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/brackets" brackets-result --html "$BUNDLE/runtime/live-kit"
+"$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/gantry-brackets" gantry-brackets-result --html "$BUNDLE/runtime/live-kit"
+"$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/gantry-freight" gantry-freight-result --html "$BUNDLE/runtime/live-kit"
+"$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/gantry-shelter" gantry-shelter-result --html "$BUNDLE/runtime/live-kit"
 "$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/microquad" microquad-result --html "$BUNDLE/runtime/live-kit"
 "$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/lab" lab-result --html "$BUNDLE/runtime/live-kit"
 "$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/warehouse" warehouse-result --html "$BUNDLE/runtime/live-kit"
 "$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/contention" contention-result --html "$BUNDLE/runtime/live-kit"
 ```
 
-The first command runs headlessly. The second runs headlessly and also writes `rotary-result/world.html`. Add the same `--html` option to the yard command to inspect a transfer. Open the HTML offline and choose **Resume**. Only the single-carton yard uses **Confirm transfer**. The warehouse, contention, lab, mill, microquad and batch projects advance and reconcile automatically. Open **Evidence** to inspect the journal and measured contacts. Save the result and compare it with `final.forma.zip`. Where available, **Run agent** selects a different control policy and may stop early. Replay cannot advance a checkpoint.
+The first command runs headlessly. The second runs headlessly and also writes `rotary-result/world.html`. Add the same `--html` option to the yard command to inspect a transfer. Open the HTML offline and choose **Resume**. Only the single-carton yard uses **Confirm transfer**. The production, warehouse, contention, lab, mill, microquad and batch projects advance and reconcile automatically. Open **Evidence** to inspect the journal and measured contacts. Save the result and compare it with `final.forma.zip`. Where available, **Run agent** selects a different control policy and may stop early. Replay cannot advance a checkpoint.
 
 A valid physical failure exits normally. Read `accepted` in `result.json` before counting success. A rejected input exits with an error before publishing results.
 
@@ -166,6 +170,24 @@ The installed reference meters 4,990 mm of web at 1,000 mg/mm and retains 392 mm
 | Raise the closer out of reach | 3,497 | Wrapped work held, no label or carton consumed |
 | Increase pallet servo gain | 4,171 | Support falls to zero. Even though contact returns and the skid reaches 1,839.89 mm, the pallet stays reserved. |
 
+## Manufacturing and gantry orders
+
+The four projects embed the original [production orders](../fixtures/production) under `live_production`. At startup the Rust planner checks each proposed operation against projected stock, machines and available tools. The live inventory starts with the original lots. Each successful handoff consumes its reserved inputs once, retains the tools and records the output bodies and tick in `inventory.production.receipts`. A blocked run keeps the current reservation and previous receipts. Inspect `trace` for contact forces and positions, including physical changes that did not qualify for credit.
+
+### Make two brackets
+
+In [brackets](../fixtures/projects126/brackets), the press seats the bushing against the fixture plate. The feed indexes two blanks under the common jig. The rotating spindle must contact each core and drive it onto the scrap tray. A stalled spindle can still eject a core, so travel alone cannot qualify a bore. The millimetre positions are measured from MuJoCo bodies at 2 ms intervals.
+
+The cell seats and keys two shoulder bolts. After the key withdraws, a collar must lift each blank through its bolt by at least 15 mm for 80 ms, clear of the bed. The cell returns each assembly to the bed and releases it. A successful run records five operations, two brackets, the reusable jig and two scrap cores. Weak press and quill drives, a stalled spindle and a narrowed second bolt foot test the four failure paths. The last case leaves one finished bracket.
+
+The model uses guided bodies, a discrete core held by axial friction and a keyhole joint. It does not simulate chip formation, threads or cutting stresses.
+
+### Move the three orders
+
+The [shelter](../fixtures/projects126/gantry-shelter), [bracket](../fixtures/projects126/gantry-brackets) and [freight](../fixtures/projects126/gantry-freight) projects move 3, 5 and 10 packages respectively, counting repeated transfers. A gripper picks one body at a time, top first. Passive XYZ guides constrain package rotation. The 4 ms solver measures both jaw forces throughout travel, at least 35 mm of lift for half a second, then another half second of released, stationary support. Every stack must carry the expected weight within 0.02 N and settle within 5 mm of its target.
+
+These trials measure handling of rigid markers. Operation names such as `cover`, `drill` and `wrap` describe the order. They give no evidence of shelter construction, machining or sealing. The interventions narrow an anchor, reduce friction and shorten a parcel. The short parcel still weighs the same but prevents the stack from reaching its required height. Only the three weighing receipts survive. A successful freight run retains the manifest and one spare checked parcel after dispatch.
+
 ## Guided assembly and proof lift
 
 The [microquad](../fixtures/projects126/microquad) uses `verified_assembly` and checkpoint profile `interactive-assembly/1`. It runs in one MuJoCo 4.1.0 world at 2 ms per step. The only control writes are to 12 force-limited position actuators. Each of the 18 components keeps its original body throughout the run. No poses are reset, exchanged or welded after placement.
@@ -271,6 +293,8 @@ With the [native engine and browser kit](../scripts/html/README.md) installed, r
 export LD_LIBRARY_PATH="$BUNDLE/lib"
 python scripts/portability/verify_projects.py "$BUNDLE/bin/forma-service" "$BUNDLE/runtime/live-kit" target/projects
 ```
+
+Add `--production-only` for the four orders and seven interventions. The verifier also reopens the second bracket under proof load and a freight package in transit on all three hosts. It compares each resumed save with the uninterrupted result and challenges invalid bindings, dispatches and altered recordings.
 
 Add `--routing-only` to run all ten warehouse and contention cases, including the two live jam continuations and negative checks for altered hardware, claims and evidence.
 

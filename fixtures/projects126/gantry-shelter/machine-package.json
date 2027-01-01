@@ -1,0 +1,109 @@
+{
+  "actions": [
+    {
+      "action_id": "run-gantry",
+      "completion": {
+        "conditions": [],
+        "dwell_s": 0.104,
+        "positions": true,
+        "source": "simulated",
+        "timeout_s": 1.3,
+        "tolerance": 0.625
+      },
+      "handler": "move",
+      "parameter_axes": {
+        "axis-x": "axis-x",
+        "axis-y": "axis-y",
+        "axis-z": "axis-z",
+        "axis-left": "axis-left",
+        "axis-right": "axis-right"
+      },
+      "parameters": {
+        "axis-x": {
+          "minimum": 0,
+          "maximum": 300
+        },
+        "axis-y": {
+          "minimum": 0,
+          "maximum": 220
+        },
+        "axis-z": {
+          "minimum": 0,
+          "maximum": 172
+        },
+        "axis-left": {
+          "minimum": 0,
+          "maximum": 11
+        },
+        "axis-right": {
+          "minimum": 0,
+          "maximum": 11
+        }
+      },
+      "rates": {
+        "axis-x": 550,
+        "axis-y": 550,
+        "axis-z": 320,
+        "axis-left": 90,
+        "axis-right": 90
+      },
+      "targets": {},
+      "tool_parameters": []
+    }
+  ],
+  "adapter": {
+    "configuration_sha256": "1dea9cc5364ee2378e1cac0ec49e67fb22b2003332df1aa50a8bab0ab5afa02b"
+  },
+  "definition": {
+    "machine_id": "cartesian-gantry",
+    "axes": [
+      {
+        "axis_id": "axis-x",
+        "label": "Bridge",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 300,
+        "neutral": 0,
+        "max_rate": 550
+      },
+      {
+        "axis_id": "axis-y",
+        "label": "Trolley",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 220,
+        "neutral": 0,
+        "max_rate": 550
+      },
+      {
+        "axis_id": "axis-z",
+        "label": "Quill",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 172,
+        "neutral": 0,
+        "max_rate": 320
+      },
+      {
+        "axis_id": "axis-left",
+        "label": "Left finger",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 11,
+        "neutral": 0,
+        "max_rate": 90
+      },
+      {
+        "axis_id": "axis-right",
+        "label": "Right finger",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 11,
+        "neutral": 0,
+        "max_rate": 90
+      }
+    ]
+  },
+  "format": "forma.machine-package",
+  "version": 1
+}

@@ -1,0 +1,22 @@
+{
+  "schema_id": "forma.workcell-project/1",
+  "configuration_sha256": "07cd842697d807a53829ddaabadb9b17940f8cb098bdbf4740ea223fc15129d1",
+  "instance": "brackets",
+  "position": {
+    "axis-feed": 0,
+    "axis-fixture-plate": 0,
+    "axis-jig-press": 0,
+    "axis-quill": 0,
+    "axis-spindle": 0,
+    "axis-collar-1": 0,
+    "axis-key-1": 0,
+    "axis-collar-2": 0,
+    "axis-key-2": 0
+  },
+  "unit": "per_axis",
+  "requires": [
+    "physics.interactive",
+    "inventory"
+  ],
+  "acceptance": "verified_production"
+}

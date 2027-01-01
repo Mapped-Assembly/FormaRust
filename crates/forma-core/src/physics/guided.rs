@@ -25,6 +25,15 @@ impl Mask {
 // MuJoCo tests either direction of the contact mask. Merge each body's
 // collision boxes, skipping the unmasked visual geometry entirely.
 pub(super) fn masks(m: &Value, count: usize, invalid: fn() -> Error) -> Result<Vec<Mask>, Error> {
+    contact_masks(m, count, None, invalid)
+}
+
+fn contact_masks(
+    m: &Value,
+    count: usize,
+    tip: Option<usize>,
+    invalid: fn() -> Error,
+) -> Result<Vec<Mask>, Error> {
     let mut masks = vec![Mask::default(); count];
     let owners = m["geom_bodyid"].as_array().ok_or_else(invalid)?;
     for (i, owner) in owners.iter().enumerate() {
@@ -33,7 +42,12 @@ pub(super) fn masks(m: &Value, count: usize, invalid: fn() -> Error) -> Result<V
         if kind == 0 && affinity == 0 {
             continue;
         }
-        if m["geom_type"][i] != 6 || !axis_aligned(m, "geom_quat", i)? {
+        let kind_expected = if tip.is_some_and(|body| owner == body) {
+            2
+        } else {
+            6
+        };
+        if m["geom_type"][i] != kind_expected || !axis_aligned(m, "geom_quat", i)? {
             return Err(invalid());
         }
         let mask = masks
@@ -58,12 +72,22 @@ pub(super) struct Bank<'a> {
     pub(super) masks: Vec<Mask>,
     claimed: BTreeSet<usize>,
     invalid: fn() -> Error,
+    spindle: Option<usize>,
 }
 
 impl<'a> Bank<'a> {
     pub(super) fn new(
         m: &'a Value,
         bindings: &'a [Binding],
+        invalid: fn() -> Error,
+    ) -> Result<Self, Error> {
+        Self::with_spindle(m, bindings, None, invalid)
+    }
+
+    pub(super) fn with_spindle(
+        m: &'a Value,
+        bindings: &'a [Binding],
+        spindle: Option<&Value>,
         invalid: fn() -> Error,
     ) -> Result<Self, Error> {
         let names = m["body_names"].as_array().ok_or_else(invalid)?;
@@ -74,11 +98,15 @@ impl<'a> Bank<'a> {
         {
             return Err(invalid());
         }
+        let spindle = spindle
+            .map(|id| names.iter().position(|n| n == id).ok_or_else(invalid))
+            .transpose()?;
         Ok(Self {
+            spindle,
             m,
             names,
             bindings,
-            masks: masks(m, names.len(), invalid)?,
+            masks: contact_masks(m, names.len(), spindle, invalid)?,
             claimed: BTreeSet::new(),
             invalid,
         })
@@ -125,6 +153,27 @@ impl<'a> Bank<'a> {
         axes: &[Axis],
         servo: Option<usize>,
     ) -> Result<(), Error> {
+        self.member(id, parent, axes, servo, false)
+    }
+
+    // Only a breakaway guide has passive dry friction on its vertical joint.
+    pub(super) fn breakaway(
+        &mut self,
+        id: usize,
+        parent: usize,
+        axes: &[Axis],
+    ) -> Result<(), Error> {
+        self.member(id, parent, axes, None, true)
+    }
+
+    fn member(
+        &mut self,
+        id: usize,
+        parent: usize,
+        axes: &[Axis],
+        servo: Option<usize>,
+        breakaway: bool,
+    ) -> Result<(), Error> {
         let m = self.m;
         let joints = owned_joints(m, id).collect::<Vec<_>>();
         if id >= self.names.len()
@@ -143,13 +192,20 @@ impl<'a> Bank<'a> {
             let piston = passive && axis == DOWN;
             let spring = number(m, "jnt_stiffness", j)?;
             let rest = number(m, "qpos_spring", q)?;
-            if m["jnt_type"][j] != 2
+            let kind = if self.spindle == Some(id) { 3 } else { 2 };
+            let friction = number(m, "dof_frictionloss", d)?;
+            let valid_friction = if breakaway && axis == Z {
+                friction > 0.
+            } else {
+                friction == 0.
+            };
+            if m["jnt_type"][j] != kind
                 || !vector(m, "jnt_axis", j, axis)
                 || !vector(m, "jnt_pos", j, [0.; 3])
                 || m["qpos0"][q] != 0.
                 || m["jnt_stiffnesspoly"][2 * j] != 0.
                 || m["jnt_stiffnesspoly"][2 * j + 1] != 0.
-                || m["dof_frictionloss"][d] != 0.
+                || !valid_friction
                 || servo.is_some_and(|i| i != j)
                 || (passive && self.bindings.iter().any(|b| b.j == j))
                 || if piston {
