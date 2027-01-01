@@ -1,5 +1,6 @@
 //! Bounded transfer programs. One solver owns every body for the entire run.
 //! Checkpoints contain observations and receipts, never authority to dispatch.
+use super::stage::StageDecision;
 use super::{
     fail,
     instance::{Binding, Position},
@@ -379,7 +380,7 @@ impl Batch {
     ) -> Result<(), Error> {
         let p = &self.program;
         let departing = self.stage + 1 == p.steps.len();
-        let mut verified = true;
+        let mut physical = true;
         let mut ready = Vec::new();
         let step = &p.steps[self.stage];
         let mut stops = Map::new();
@@ -419,7 +420,7 @@ impl Batch {
                     || (0..3)
                         .any(|i| (w.last[i] - carrier[i] - offset[i]).abs() > p.tolerance_mm[i]);
                 if !departing {
-                    verified &= !w.lost_support;
+                    physical &= !w.lost_support;
                     continue;
                 }
             }
@@ -456,7 +457,7 @@ impl Batch {
             w.settled = if settled { w.settled + 1 } else { 0 };
             // N elapsed intervals require N+1 consecutive measured samples.
             if w.settled < self.required_samples {
-                verified = false;
+                physical = false;
             } else {
                 ready.push(index);
             }
@@ -464,12 +465,12 @@ impl Batch {
         let Some(completed) = boundary else {
             return Ok(());
         };
-        self.trace.push(
+        let stage = StageDecision::new(completed, physical);
+        self.trace.push(stage.record(
             json!({"tick":tick,"stage":self.stage,"clearance":self.retry.is_some(),
-            "motion":if completed{"completed"}else{"timed_out"},"verified":verified,
             "obstruction_n":stops,"measurements":self.measurements()}),
-        );
-        if !completed && !verified && self.retry.is_none() && !stops.is_empty() {
+        ));
+        if !completed && !physical && self.retry.is_none() && !stops.is_empty() {
             let mut retry = step.position.clone();
             let allowed = step.clearance.as_ref().expect("bound clearance axes");
             for axis in stops.keys() {
@@ -490,7 +491,7 @@ impl Batch {
         // A missed lane cannot erase a neighbour's independently observed
         // delivery. Departure of a common carrier is an all-load transaction.
         let carrier = departing && p.loads.iter().any(|l| l.departure_mm.is_some());
-        if !carrier || (verified && completed) {
+        if !carrier || stage.verified() {
             for index in ready {
                 let l = &p.loads[index];
                 let w = &mut self.evidence[index];
@@ -527,7 +528,7 @@ impl Batch {
                 }
             }
         }
-        if !verified || !completed {
+        if !stage.verified() {
             self.status = "blocked";
         } else if departing {
             self.status = "completed";

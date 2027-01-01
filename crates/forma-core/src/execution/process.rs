@@ -2,6 +2,7 @@
 //! plant. The same observer consumes every sample during live runs and replay.
 mod ledger;
 
+use super::stage::StageDecision;
 use super::{
     fail, instance::Position, live::MAX_TICKS, observed, transfer::position, validate_invocation,
     Execution, Feedback, Map,
@@ -458,29 +459,36 @@ impl Process {
         let Some(completed) = boundary else {
             return Ok(());
         };
-        let mut ok = completed && self.settled.samples >= self.required_samples;
+        let mut stage =
+            StageDecision::new(completed, self.settled.samples >= self.required_samples);
         match phase {
-            Cut => ok = self.ledger.cut(tick, m.feed_mm, m.width_mm.max(0.), ok)?,
-            Wrap => {
-                ok = self
+            Cut => {
+                stage = self
                     .ledger
-                    .wrap(tick, m.film_drawn_mm, m.film_applied_mm, ok)?
+                    .cut(tick, m.feed_mm, m.width_mm.max(0.), stage)?
             }
-            Pack if ok => self.ledger.pack(tick)?,
-            Load if ok => {
+            Wrap => {
+                stage = self
+                    .ledger
+                    .wrap(tick, m.film_drawn_mm, m.film_applied_mm, stage)?
+            }
+            Pack if stage.verified() => self.ledger.pack(tick)?,
+            Load if stage.verified() => {
                 self.ledger.load(tick)?;
                 self.loaded_at = Some(offset);
             }
-            Ship if ok => self.ledger.ship(tick)?,
+            Ship if stage.verified() => self.ledger.ship(tick)?,
             Weave | Setup
-                if !ok
+                if !stage.verified()
                     && m.feed_mm > 0.
                     && !self.steps[..self.stage].iter().any(|s| s.phase == Cut) =>
             {
-                self.ledger.cut(tick, m.feed_mm, 0., false)?;
+                self.ledger
+                    .cut(tick, m.feed_mm, 0., StageDecision::new(completed, false))?;
             }
             _ => {}
         }
+        let ok = stage.verified();
         let cause = if ok {
             None
         } else if jammed {
@@ -500,15 +508,14 @@ impl Process {
                 Setup => "UNSETTLED",
             })
         };
-        self.trace.push(
+        self.trace.push(stage.record(
             json!({"stage":self.stage,"phase":phase,"retry":self.retry,"tick":tick,"cause":cause,
-            "motion":if completed {"completed"} else {"timed_out"},"verified":ok,
             "skid_x_mm":skid[0],"push_n":self.peak_push,"obstruction_n":self.peak_stop,
             "jam_ticks":self.jam.samples,"jam_first_tick":self.jam.first,
             "settled_ticks":self.settled.samples,"settled_first_tick":self.settled.first,
             "support_n":m.support_n,
             "feed_n":m.feed_n,"film_n":m.film_n,"cut_n":m.cut_n,"press_n":m.press_n}),
-        );
+        ));
         if ok {
             self.retry = false;
             if phase == Ship {

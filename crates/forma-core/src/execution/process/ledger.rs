@@ -227,8 +227,8 @@ impl Ledger {
         tick: u64,
         feed_mm: f64,
         width_mm: f64,
-        complete: bool,
-    ) -> Result<bool, Error> {
+        stage: super::StageDecision,
+    ) -> Result<super::StageDecision, Error> {
         self.require(Stage::Open, tick)?;
         let (feed, width) = (mm(feed_mm)?, mm(width_mm)?);
         let r = &self.recipe;
@@ -242,7 +242,9 @@ impl Ledger {
         } else {
             0
         };
-        let ok = complete && demand <= stock && retained >= r.min_cloth_mg && retained < consumed;
+        let stage =
+            stage.require(demand <= stock && retained >= r.min_cloth_mg && retained < consumed);
+        let ok = stage.verified();
         if consumed > 0 {
             let mut outputs = vec![];
             if ok {
@@ -268,7 +270,7 @@ impl Ledger {
                 "UNQUALIFIED_CUT"
             });
         }
-        Ok(ok)
+        Ok(stage)
     }
 
     /// Film drawn without nip contact becomes offcut. Partially adhered film
@@ -278,8 +280,8 @@ impl Ledger {
         tick: u64,
         drawn_mm: f64,
         applied_mm: f64,
-        complete: bool,
-    ) -> Result<bool, Error> {
+        stage: super::StageDecision,
+    ) -> Result<super::StageDecision, Error> {
         self.require(Stage::Cut, tick)?;
         let (demand, adhered) = (mm(drawn_mm)?, mm(applied_mm)?);
         if adhered > demand {
@@ -289,10 +291,12 @@ impl Ledger {
         let stock = r.film.entity.components[0].quantity;
         let drawn = demand.min(stock);
         let applied = adhered.min(drawn);
-        let ok = complete
-            && demand <= stock
-            && applied >= u64::from(r.min_film_applied_mm)
-            && applied * 1_000_000 >= drawn * u64::from(r.min_film_efficiency_ppm);
+        let stage = stage.require(
+            demand <= stock
+                && applied >= u64::from(r.min_film_applied_mm)
+                && applied * 1_000_000 >= drawn * u64::from(r.min_film_efficiency_ppm),
+        );
+        let ok = stage.verified();
         if drawn > 0 {
             let mut inputs = vec![r.film.entity.id.as_str()];
             let mut outputs = vec![];
@@ -323,7 +327,7 @@ impl Ledger {
                 "UNQUALIFIED_WRAP"
             });
         }
-        Ok(ok)
+        Ok(stage)
     }
 
     pub(super) fn pack(&mut self, tick: u64) -> Result<(), Error> {

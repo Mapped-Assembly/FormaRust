@@ -1,6 +1,6 @@
 # Decision review for FormaRust
 
-[Issue 412](https://github.com/Mapped-Assembly/FormaRust/issues/412) contains the original comparisons and pinned source excerpts. The first ten fixes landed on `dev`. R011 covers jam recovery. The review index below keeps the remaining 79 candidates separate from the 11 safeguards. Deferred rows describe tests to write before combining implementations. They do not establish defects.
+[Issue 412](https://github.com/Mapped-Assembly/FormaRust/issues/412) contains the original comparisons and pinned source excerpts. The first eleven fixes landed on `dev`. R012 covers stage verification. The review index below keeps the remaining 78 candidates separate from the 11 safeguards. Deferred rows describe tests to write before combining implementations. They do not establish defects.
 
 ## Merged comparisons
 
@@ -27,7 +27,7 @@ With both report flags set, removing the bed from the 51st assembly proof sample
 
 The [body contact reader](../crates/forma-core/src/execution/body_contact.rs) checks both completeness flags and each participant’s current X coordinate before using a force. Only then does an omitted pair mean zero. Controllers requiring continuous evidence reject an unknown reading. A single transfer withholds credit for the missing reading and restarts its settling window while retaining any earlier verified push. Geometry contacts keep their separate participant markers.
 
-## R011 jam recovery
+## R011 jam recovery ([PR 429](https://github.com/Mapped-Assembly/FormaRust/pull/429/checks))
 
 The ten-lane controller previously combined any earlier push with one gate reading at timeout. The [shared recovery policy](../crates/forma-core/src/execution/recovery.rs) requires simultaneous driver and gate pressure on the same payload for every tick of the pinned dwell. A dropped reading, a tick gap or a cleared stall breaks the window. Only a timed-out attempt with a permitted clearance can retry, once.
 
@@ -38,13 +38,24 @@ The ten-lane controller previously combined any earlier push with one gate readi
 
 Each batch load tracks each permitted gate independently. The trace lists qualifying obstructions. The mill also requires a stationary skid away from the load point. Recovery leaves the completion and inventory rules unchanged.
 
+## R012 stage verification
+
+A batch could report a verified stage after every load settled even though motion timed out and the controller blocked. All six controllers now use [the same stage decision](../crates/forma-core/src/execution/stage.rs) for trace rows.
+
+| Field | Meaning |
+| --- | --- |
+| `motion` | The scheduler reported `completed` or `timed_out`. |
+| `physical_verified` | The observed stage met the controller's physical requirements, including applicable dwell and material checks, independently of motion completion. |
+| `verified` | Motion completed and physical verification passed. |
+
+A failed stage can still have independently delivered loads or a local assay failure. Per-load receipts, bench outcomes, retries and aggregate inventory counts retain their own meanings. Replay compares the original fields of older traces that uniformly lack `physical_verified`. For old batch rows only, replay compares the saved `verified` against the physical result.
+
 ## Deferred follow-ups
 
 Each row scopes a separate comparison. The links identify the workstream or source for that follow-up. Reproduce a difference on current code before changing a physical policy.
 
 | Audit IDs | Follow-up | Required comparison |
 | --- | --- | --- |
-| R012 | [Contact and recovery](https://github.com/Mapped-Assembly/FormaRust/issues/126) | Compare motion completion, physical evidence and the combined stage decision separately for each controller. |
 | R013–R017 | [Inventory and custody](../crates/forma-core/src/factory/inventory.rs) | Trace the same lot from request through completion across a checkpoint. Compare owner, reservation scope, parent lots, event times and the source of physical authority. |
 | R018–R023 | [CAD decisions](https://github.com/Mapped-Assembly/FormaRust/issues/312) | Branch twice from an older plate. Check rotated support, guide margins, zero inertia, unknown finish versions and an inverted second triangle with isolated fixtures. |
 | R024–R031 | [Host behavior](https://github.com/Mapped-Assembly/FormaRust/issues/372) | Check pre-download messaging separately from #411. Compare timeout recovery, invalid feedback, archive limits, missing poses, context restoration, interrupted writes and stale edits on each host. |

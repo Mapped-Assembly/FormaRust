@@ -654,7 +654,9 @@ impl Execution {
                         self.status == "waiting_for_action",
                     )?;
                 } else if let Some(batch) = &session.batch {
-                    if batch.snapshot(inventory) != *state
+                    let mut replay = batch.snapshot(inventory);
+                    super::stage::match_legacy_trace(&mut replay, state, "batch");
+                    if replay != *state
                         || !cursor.remaining.is_empty()
                         || batch.running() != (self.status == "running")
                     {

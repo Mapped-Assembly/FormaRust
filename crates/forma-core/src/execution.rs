@@ -16,6 +16,7 @@ mod program;
 mod recovery;
 mod routing;
 pub(crate) mod sequence;
+mod stage;
 mod stock;
 pub mod stream;
 mod transfer;
