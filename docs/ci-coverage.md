@@ -12,25 +12,26 @@ All PR checks still run on the merge candidate, including PR-only jobs and steps
 | Event | Scheduling |
 |---|---|
 | First PR attempt | A workflow shares a group only with its own PR number. A newer invocation cancels obsolete work. Different PRs, including forks with identical branch names, have separate groups. |
-| First feature push followed by a matching PR to dev | Only `validate`, `physics` and `authoring` can be displaced. Each has its own workflow-specific group keyed to the particular push run ID. The PR runs the complete job. |
-| Direct push with no matching PR, changed merge tree, unavailable evidence | The push runs independently. No waiting for a future PR. |
-| Default branch, dev, main, protected ref, release/*, tag, manual dispatch, schedule or rerun | Isolated from takeover. The existing release synchronization lock remains in place. |
+| First feature push with a matching PR to dev | The push can skip its own duplicate `validate`, `physics` or `authoring` job before it starts. The corresponding PR job must already be running. |
+| Direct push with no active match, changed merge tree or unavailable evidence | The push runs independently. The probe never waits for a PR to open or a job to start. |
+| Default branch, dev, main, protected ref, release/*, tag, manual dispatch, schedule or rerun | No duplicate suppression. The existing release synchronization lock remains in place. |
 
-The overlap job checks out the actual merge with both parents. It compares the head
-and merge **Git trees** and verifies the PR number, head and base, source repository,
-branch and live merge SHA. It queries GitHub with read access for exactly one
-in-progress first push attempt of the same workflow created at most 120 seconds before
-the PR run. The window limits stale matches and adds no delay. Reopening an old PR,
-multiple matches, a changed base, a fork or an API failure leaves work separate.
-GitHub controls queue order. If the push already finished or it becomes visible late,
-both runs can still execute.
+The read-only probe runs on the feature push. It compares the checked-out commit
+and tree with a single in-progress first PR attempt of the same workflow created
+within 120 seconds after the push run. The source repository, branch, head SHA,
+PR number, target and base SHA must agree. The live merge must have the exact
+ordered parents and the same Git tree as the push. The probe checks the current
+dev tip separately because the PR can still report an old base after another
+change lands. It then checks that the corresponding PR job is actually running.
+Missing, ambiguous or stale data keeps both jobs scheduled. A skipped or failed
+probe cannot suppress an acceptance job.
 
-Only a matching PR job requests cancellation in the push job's group. The push
-cannot cancel the PR. A displaced push shows a cancellation. Its status is never
-copied to the PR. Inspect the PR result and evidence for the merge commit. A
-cancelled or failed PR has no passing substitute. Offline resume still requires a
-successful physics producer and runs in a clean VM. No rollout step writes to the
-Actions API or imports a test verdict from another event.
+On a match, the probe logs the PR run ID. Only the redundant push job is
+skipped. No cross-event cancellation is requested. A successful probe or push
+workflow is scheduling information only. Inspect the PR jobs and evidence for
+the merge candidate. A cancelled or failed PR has no passing substitute.
+Offline resume still requires a successful physics producer and runs in a clean
+VM. No rollout step writes to the Actions API or imports a test verdict.
 
 For an uncoalesced comparison, set the repository variable `FORMA_CI_FULL=true`
 before triggering new runs. This isolates run IDs, disables the probes and keeps the

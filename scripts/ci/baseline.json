@@ -316,14 +316,14 @@
         "overlap": {
           "name": "Check ci push overlap",
           "needs": [],
-          "if": "github.event_name == 'pull_request' && github.run_attempt == '1' && github.base_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository && vars.FORMA_CI_FULL != 'true'",
+          "if": "github.event_name == 'push' && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && github.ref_type == 'branch' && !github.ref_protected && github.ref_name != 'dev' && github.ref_name != 'main' && github.ref_name != github.event.repository.default_branch && !startsWith(github.ref_name, 'release/')",
           "os": "ubuntu-24.04",
           "matrix": {},
           "profile": "read-only",
-          "fixtures": "PR merge parents",
-          "controls": "tree and event equivalence",
+          "fixtures": "push tree and PR merge parents",
+          "controls": "live PR job, tree and event equivalence",
           "cases": [
-            "Identify an equivalent active push"
+            "Identify an equivalent active PR job"
           ],
           "artifacts": []
         },
@@ -332,13 +332,9 @@
           "needs": [
             "overlap"
           ],
-          "if": "!cancelled()",
+          "if": "!cancelled() && (github.event_name != 'push' || github.run_attempt != '1' || vars.FORMA_CI_FULL == 'true' || needs.overlap.result != 'success' || !needs.overlap.outputs.pr_run)",
           "os": "ubuntu-latest",
           "matrix": {},
-          "concurrency": {
-            "group": "forma-ci-job-${{\n  github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' &&\n  ((github.event_name == 'push' && github.ref_type == 'branch' && !github.ref_protected &&\n    github.ref_name != 'dev' && github.ref_name != 'main' && github.ref_name != github.event.repository.default_branch &&\n    !startsWith(github.ref_name, 'release/') && format('push-{0}', github.run_id)) ||\n   (github.event_name == 'pull_request' && needs.overlap.result == 'success' &&\n    needs.overlap.outputs.push && format('push-{0}', needs.overlap.outputs.push))) ||\n  format('private-{0}', github.run_id) }}",
-            "cancel-in-progress": "${{ github.event_name == 'pull_request' && needs.overlap.outputs.push != '' }}"
-          },
           "profile": "debug, release, wasm32, Python 3.11",
           "fixtures": "Aegis, guided fixtures, 5108, room-table",
           "controls": "153 pairs, both pilots, blocked and partial assembly, round trips",
@@ -420,7 +416,7 @@
           ]
         }
       },
-      "sha256": "6db50fc40ca2f77b212db7062b27ffa381b875c4d69a919e211492b71040dbe0"
+      "sha256": "c666355feeffdb0f032b0a1f219321e5db43c79eca4b70bead98e3b8f12a4c65"
     },
     ".github/workflows/construction.yml": {
       "name": "Native construction",
@@ -740,14 +736,14 @@
         "overlap": {
           "name": "Check execution push overlap",
           "needs": [],
-          "if": "github.event_name == 'pull_request' && github.run_attempt == '1' && github.base_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository && vars.FORMA_CI_FULL != 'true'",
+          "if": "github.event_name == 'push' && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && github.ref_type == 'branch' && !github.ref_protected && github.ref_name != 'dev' && github.ref_name != 'main' && github.ref_name != github.event.repository.default_branch && !startsWith(github.ref_name, 'release/')",
           "os": "ubuntu-24.04",
           "matrix": {},
           "profile": "read-only",
-          "fixtures": "PR merge parents",
-          "controls": "tree and event equivalence",
+          "fixtures": "push tree and PR merge parents",
+          "controls": "live PR job, tree and event equivalence",
           "cases": [
-            "Identify an equivalent active push"
+            "Identify an equivalent active PR job"
           ],
           "artifacts": []
         },
@@ -756,16 +752,12 @@
           "needs": [
             "overlap"
           ],
-          "if": "!cancelled()",
+          "if": "!cancelled() && (github.event_name != 'push' || github.run_attempt != '1' || vars.FORMA_CI_FULL == 'true' || needs.overlap.result != 'success' || !needs.overlap.outputs.pr_run)",
           "os": "ubuntu-24.04",
           "matrix": {},
-          "concurrency": {
-            "group": "forma-execution-job-${{\n  github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' &&\n  ((github.event_name == 'push' && github.ref_type == 'branch' && !github.ref_protected &&\n    github.ref_name != 'dev' && github.ref_name != 'main' && github.ref_name != github.event.repository.default_branch &&\n    !startsWith(github.ref_name, 'release/') && format('push-{0}', github.run_id)) ||\n   (github.event_name == 'pull_request' && needs.overlap.result == 'success' &&\n    needs.overlap.outputs.push && format('push-{0}', needs.overlap.outputs.push))) ||\n  format('private-{0}', github.run_id) }}",
-            "cancel-in-progress": "${{ github.event_name == 'pull_request' && needs.overlap.outputs.push != '' }}"
-          },
           "profile": "default, debug + MuJoCo, WASM, release",
           "fixtures": "grasp-gantry, projects126, P5.3, Aegis",
-          "controls": "projects.json, physics.json, ignored ownership, collision, WebGL loss, forks and recovery",
+          "controls": "projects.json, physics.json, Cartesian wait, ignored ownership, collision, WebGL loss, forks and recovery",
           "cases": [
             "Audit the demonstration catalog and its coverage rules",
             "Install pinned native engine and WASM toolchain",
@@ -1006,7 +998,7 @@
           ]
         }
       },
-      "sha256": "53e02adc2cc4e6ebd3547ae30525b2c0b7301bb59d0cdfa43c2f2f068131bc47"
+      "sha256": "150f51900c5407e784aba2c5e0cbe52dda8095fb4364ebef06caa15452ffa5bd"
     },
     ".github/workflows/goose-spike.yml": {
       "name": "Goose P0 spike",
@@ -1574,14 +1566,14 @@
         "overlap": {
           "name": "Check openforma-adapter push overlap",
           "needs": [],
-          "if": "github.event_name == 'pull_request' && github.run_attempt == '1' && github.base_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository && vars.FORMA_CI_FULL != 'true'",
+          "if": "github.event_name == 'push' && github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' && github.ref_type == 'branch' && !github.ref_protected && github.ref_name != 'dev' && github.ref_name != 'main' && github.ref_name != github.event.repository.default_branch && !startsWith(github.ref_name, 'release/')",
           "os": "ubuntu-24.04",
           "matrix": {},
           "profile": "read-only",
-          "fixtures": "PR merge parents",
-          "controls": "tree and event equivalence",
+          "fixtures": "push tree and PR merge parents",
+          "controls": "live PR job, tree and event equivalence",
           "cases": [
-            "Identify an equivalent active push"
+            "Identify an equivalent active PR job"
           ],
           "artifacts": []
         },
@@ -1590,13 +1582,9 @@
           "needs": [
             "overlap"
           ],
-          "if": "!cancelled()",
+          "if": "!cancelled() && (github.event_name != 'push' || github.run_attempt != '1' || vars.FORMA_CI_FULL == 'true' || needs.overlap.result != 'success' || !needs.overlap.outputs.pr_run)",
           "os": "ubuntu-24.04",
           "matrix": {},
-          "concurrency": {
-            "group": "forma-openforma-adapter-job-${{\n  github.run_attempt == '1' && vars.FORMA_CI_FULL != 'true' &&\n  ((github.event_name == 'push' && github.ref_type == 'branch' && !github.ref_protected &&\n    github.ref_name != 'dev' && github.ref_name != 'main' && github.ref_name != github.event.repository.default_branch &&\n    !startsWith(github.ref_name, 'release/') && format('push-{0}', github.run_id)) ||\n   (github.event_name == 'pull_request' && needs.overlap.result == 'success' &&\n    needs.overlap.outputs.push && format('push-{0}', needs.overlap.outputs.push))) ||\n  format('private-{0}', github.run_id) }}",
-            "cancel-in-progress": "${{ github.event_name == 'pull_request' && needs.overlap.outputs.push != '' }}"
-          },
           "profile": "compat-tests + Python 3.12",
           "fixtures": "pinned OpenForma and OI, guided, 5108",
           "controls": "installed legacy HTTP and browser acceptance",
@@ -1618,7 +1606,7 @@
           ]
         }
       },
-      "sha256": "3a9cd112b000b2f13372de281de4ce5e11d507e2f6304d3bcfae41539a1e3cf5"
+      "sha256": "854016e5d9e1c592b4f51eeb8606649f969db68693373986fb51822083bf4fdf"
     },
     ".github/workflows/production-sandboxes.yml": {
       "name": "Production sandboxes",

@@ -95,6 +95,9 @@ export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,tas
  applyLoad?(axis:string,value:number):void;
  agent(command:AgentCommand):Record<string,unknown>;
  advance(seconds:number):void; observe(request:unknown):unknown;
+ /** Hold idle physics for one bounded duration, independent of observation recording. */
+ wait(epoch:string,revision:number,seconds:number):void;
+ waitRecorded(epoch:string,revision:number,seconds:number,request:unknown):unknown[];
  /** Advance an idle stationary scene once at revision zero and measure convergence. */
  settle(epoch:string,revision:number):{
   status:'settled'|'settling_inconclusive'; epoch:string; runtime_revision:number;

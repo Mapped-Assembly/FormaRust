@@ -2520,22 +2520,89 @@ impl Execution {
         self.bump_revision();
         Ok(previous)
     }
-    /// Advance idle physics for a bounded interval while retaining current actuator controls.
-    /// Each step uses the same feedback validation and revision updates as an action.
+    /// Maximum requested and simulated duration of one idle wait.
+    pub const WAIT_MAX_SECONDS: f64 = 2.0;
+    /// Bound work per public wait, including unusually small model timesteps.
+    pub const WAIT_MAX_TICKS: u64 = 100_000;
+
+    /// Round a positive duration up to a model tick, without exceeding the
+    /// two-second simulated ceiling. Use the represented tick duration to
+    /// avoid rounding an exact multiple up because of division noise.
+    pub fn wait_duration_ticks(&self, seconds: f64) -> Result<u64, Error> {
+        if !seconds.is_finite() || seconds <= 0.0 || seconds > Self::WAIT_MAX_SECONDS {
+            return Err(fail("Wait requires 0 < seconds <= 2"));
+        }
+        let whole = (seconds / self.timestep).floor();
+        let mut ticks = if whole * self.timestep >= seconds {
+            whole
+        } else {
+            whole + 1.0
+        };
+        if ticks * self.timestep > Self::WAIT_MAX_SECONDS {
+            ticks -= 1.0;
+        }
+        if !(1.0..=Self::WAIT_MAX_TICKS as f64).contains(&ticks) {
+            return Err(fail("Wait exceeds the physics step budget"));
+        }
+        Ok(ticks as u64)
+    }
+
+    /// Hold current controls for a duration converted once by the Rust scheduler.
     pub fn wait<P: Physics>(&mut self, seconds: f64, physics: &mut P) -> Result<(), Error> {
+        let ticks = self.wait_duration_ticks(seconds)?;
+        self.wait_ticks(ticks, physics)
+    }
+
+    /// Hold for an exact number of ticks; never convert ticks back to seconds.
+    pub fn wait_ticks<P: Physics>(&mut self, ticks: u64, physics: &mut P) -> Result<(), Error> {
+        self.wait_tick_samples(ticks, 0, physics, |_| ())?;
+        Ok(())
+    }
+
+    /// Observe a duration wait at nominal 20 ms intervals, including its end.
+    /// Samples are read-only results, not additional waits. If there are fewer
+    /// ticks than requested samples, emit one observation per integrated tick.
+    /// Returning observation results as data also prevents a projection error
+    /// from interrupting the physical schedule.
+    pub fn wait_recorded<P: Physics, T>(
+        &mut self,
+        seconds: f64,
+        physics: &mut P,
+        observe: impl FnMut(&Self) -> T,
+    ) -> Result<Vec<T>, Error> {
+        let ticks = self.wait_duration_ticks(seconds)?;
+        // Compare against the nominal sample duration represented as n / 50.
+        let whole = (seconds * 50.0).floor();
+        let samples = if whole / 50.0 >= seconds {
+            whole
+        } else {
+            whole + 1.0
+        };
+        self.wait_tick_samples(ticks, samples as u64, physics, observe)
+    }
+
+    fn wait_tick_samples<P: Physics, T>(
+        &mut self,
+        ticks: u64,
+        samples: u64,
+        physics: &mut P,
+        mut observe: impl FnMut(&Self) -> T,
+    ) -> Result<Vec<T>, Error> {
         if self.status != "waiting_for_action"
             || self
                 .interactive
                 .as_ref()
                 .is_some_and(|s| s.program.is_some() || s.sequence.is_some())
-            || !seconds.is_finite()
-            || seconds <= 0.0
-            || seconds > 2.0
+            || !(1..=Self::WAIT_MAX_TICKS).contains(&ticks)
+            || ticks as f64 * self.timestep > Self::WAIT_MAX_SECONDS
         {
-            return Err(fail("Wait requires an idle runtime and 0 < seconds <= 2"));
+            return Err(fail(
+                "Wait requires an idle runtime and 1 tick to 2 seconds",
+            ));
         }
-        let steps = (seconds / self.timestep).ceil() as usize;
-        for _ in 0..steps {
+        let samples = samples.min(ticks);
+        let mut recorded = Vec::with_capacity(samples as usize);
+        for step in 1..=ticks {
             self.sample(physics)
                 .and_then(|()| {
                     if let Some(factory) = self
@@ -2548,8 +2615,13 @@ impl Execution {
                     Ok(())
                 })
                 .inspect_err(|e| self.fault_step(e))?;
+            // ceil(i * ticks / samples), expressed entirely in integers.
+            // The final sample is always exactly the final integrated step.
+            if samples != 0 && step * samples >= (recorded.len() as u64 + 1) * ticks {
+                recorded.push(observe(self));
+            }
         }
-        Ok(())
+        Ok(recorded)
     }
     /// Return diagnostic evidence with geometry identities limited to the trusted scope.
     /// Unscoped joint indices and measurements are withheld from interactive callers.

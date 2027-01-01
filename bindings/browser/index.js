@@ -494,11 +494,8 @@ async function loadMachine(files,packagePath,taskPath,wasmOptions,engineOptions,
       if (command.op==='hold') {
         const n=command.samples;
         if (!Number.isInteger(n) || n<1 || n>100) throw Error('Expected 1–100 samples');
-        const recorded_observations=[];
-        for (let i=0; i<n; i++) {
-          this.wait(epoch,i ? recorded_observations[i-1].identity.runtime_revision : runtime_revision,0.02);
-          recorded_observations.push(observe());
-        }
+        const recorded_observations=JSON.parse(runtime.wait_recorded(
+          epoch,BigInt(runtime_revision),n/50,JSON.stringify(cartesian)));
         return {observation:recorded_observations.at(-1),recorded_observations,controls_maintained:true};
       }
       if (command.op!=='move') throw Error('Unknown Cartesian command');
@@ -606,6 +603,7 @@ async function loadMachine(files,packagePath,taskPath,wasmOptions,engineOptions,
     setGripper:(action,request)=>JSON.parse(runtime.set_gripper(JSON.stringify(action),JSON.stringify(request))),
     settle:(epoch,revision)=>JSON.parse(runtime.settle(epoch,BigInt(revision))),
     wait:(epoch,revision,seconds)=>runtime.wait(epoch,BigInt(revision),seconds),
+    waitRecorded:(epoch,revision,seconds,request)=>JSON.parse(runtime.wait_recorded(epoch,BigInt(revision),seconds,JSON.stringify(request))),
     checkTrajectoryFeasibility:goal=>trajectory(goal,false),
     planTrajectory:goal=>trajectory(goal,true),
     checkGraspFeasibility:(goal)=>{

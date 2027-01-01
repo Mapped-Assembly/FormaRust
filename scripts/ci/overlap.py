@@ -1,7 +1,7 @@
-"""Identify one live feature push whose job can be superseded by this PR job.
+"""Schedule a feature push independently unless the same PR job is already active.
 
-No write API. A positive result only changes the concurrency group. The PR
-still runs all its steps, including checks that do not apply on push.
+This read-only probe runs before any expensive push job. It never cancels work,
+changes PR scheduling or supplies a passing verdict for either candidate.
 """
 from __future__ import annotations
 
@@ -13,7 +13,12 @@ from pathlib import Path
 from typing import Any, Callable
 
 Record = dict[str, Any]
-SHARED = {"ci.yml", "execution.yml", "openforma-adapter.yml"}
+Reader = Callable[[str], Record]
+SHARED = {
+    ".github/workflows/ci.yml": "validate",
+    ".github/workflows/execution.yml": "physics",
+    ".github/workflows/openforma-adapter.yml": "authoring",
+}
 
 
 def api(endpoint: str) -> Record:
@@ -22,61 +27,83 @@ def api(endpoint: str) -> Record:
 
 
 def checkout() -> list[str]:
-    """Read candidate SHA, ordered parents, candidate tree and source tree."""
-    return subprocess.check_output(
-        ["git", "rev-parse", "HEAD", "HEAD^1", "HEAD^2", "HEAD^{tree}", "HEAD^2^{tree}"], text=True
-    ).split()
+    """Read the actual push commit and tree without fetching PR code."""
+    return subprocess.check_output(["git", "rev-parse", "HEAD", "HEAD^{tree}"], text=True).split()
+
+
+def same_candidate(root: str, link: Record, repo_id: int, branch: str,
+                   sha: str, tree: str, read: Reader) -> bool:
+    """Bind the PR run's two inputs to the live merge, including the current dev tip."""
+    number = link["number"]
+    live = read(f"{root}/pulls/{number}")
+    if live["number"] != number or live["state"] != "open" or not live["merge_commit_sha"]:
+        return False
+    base = link["base"]["sha"]
+    for pr in (link, live):
+        head, target = pr["head"], pr["base"]
+        if (head["repo"]["id"] != repo_id or target["repo"]["id"] != repo_id
+                or head["ref"] != branch or head["sha"] != sha
+                or target["ref"] != "dev" or target["sha"] != base):
+            return False
+    merge = read(f"{root}/git/commits/{live['merge_commit_sha']}")
+    return (merge["sha"] == live["merge_commit_sha"] and merge["tree"]["sha"] == tree
+            and [p["sha"] for p in merge["parents"]] == [base, sha]
+            and read(f"{root}/git/ref/heads/dev")["object"]["sha"] == base)
 
 
 def match(event: Record, env: dict[str, str], commits: list[str],
-          read: Callable[[str], Record] = api) -> int | None:
-    """Return a first-attempt push ID only for a fresh, unambiguous equivalent run."""
-    if (env["GITHUB_EVENT_NAME"] != "pull_request" or env["GITHUB_RUN_ATTEMPT"] != "1"
-            or event["action"] not in ("opened", "synchronize")):
-        return None
+          read: Reader = api) -> int | None:
+    """Return one matching PR run ID or leave the full push job scheduled."""
     repo = env["GITHUB_REPOSITORY"]
-    pr = event["pull_request"]
-    head, base = pr["head"], pr["base"]
-    number = event["number"]
-    branch = head["ref"]
-    if (base["ref"] != "dev" or branch in {"dev", "main", event["repository"]["default_branch"]}
-            or branch.startswith("release/") or head["repo"]["full_name"] != repo
-            or base["repo"]["full_name"] != repo or head["repo"]["fork"]
-            or env["GITHUB_REF"] != f"refs/pull/{number}/merge"):
-        return None
-    sha, first, second, tree, source = commits
-    if (sha != env["GITHUB_SHA"] or first != base["sha"] or second != head["sha"]
-            or tree != source):
+    ref = env["GITHUB_REF"]
+    branch = ref.removeprefix("refs/heads/")
+    source = event["repository"]
+    sha, tree = commits
+    if (env["GITHUB_EVENT_NAME"] != "push" or env["GITHUB_RUN_ATTEMPT"] != "1"
+            or env["GITHUB_REF_PROTECTED"] != "false" or not ref.startswith("refs/heads/")
+            or branch in {"dev", "main", source["default_branch"]} or branch.startswith("release/")
+            or source["fork"] or source["full_name"] != repo or event["ref"] != ref
+            or event["deleted"] or sha != event["after"] or sha != env["GITHUB_SHA"]):
         return None
 
     root = f"repos/{repo}"
-    current = read(f"{root}/actions/runs/{env['GITHUB_RUN_ID']}")
-    path = current["path"]
-    if (path not in {f".github/workflows/{file}" for file in SHARED}
-            or current["event"] != "pull_request" or current["head_sha"] != second
-            or current["run_attempt"] != 1 or current["status"] != "in_progress"):
+    push = read(f"{root}/actions/runs/{env['GITHUB_RUN_ID']}")
+    path = push["path"]
+    if (path not in SHARED or str(push["id"]) != env["GITHUB_RUN_ID"]
+            or push["event"] != "push" or push["run_attempt"] != 1
+            or push["status"] != "in_progress" or push["head_sha"] != sha
+            or push["head_branch"] != branch or push["head_repository"]["full_name"] != repo):
         return None
-    data = read(f"{root}/actions/workflows/{current['workflow_id']}/runs"
-                f"?event=push&head_sha={second}&status=in_progress&per_page=2")
+    data = read(f"{root}/actions/workflows/{push['workflow_id']}/runs"
+                f"?event=pull_request&head_sha={sha}&status=in_progress&per_page=2")
     if data["total_count"] != 1 or len(data["workflow_runs"]) != 1:
         return None
-    push = data["workflow_runs"][0]
-    age = datetime.fromisoformat(current["created_at"]) - datetime.fromisoformat(push["created_at"])
-    if (push["event"] != "push" or push["path"] != path or push["status"] != "in_progress"
-            or push["head_repository"]["full_name"] != repo or push["head_branch"] != branch
-            or push["workflow_id"] != current["workflow_id"] or push["head_sha"] != second
-            or push["run_attempt"] != 1 or not 0 <= age.total_seconds() <= 120):
+    run = data["workflow_runs"][0]
+    age = datetime.fromisoformat(run["created_at"]) - datetime.fromisoformat(push["created_at"])
+    if (run["event"] != "pull_request" or run["path"] != path or run["status"] != "in_progress"
+            or run["head_repository"]["full_name"] != repo or run["head_branch"] != branch
+            or run["workflow_id"] != push["workflow_id"] or run["head_sha"] != sha
+            or run["run_attempt"] != 1 or not 0 <= age.total_seconds() <= 120
+            or len(run["pull_requests"]) != 1):
         return None
-    live = read(f"{root}/pulls/{number}")
-    if (live["state"] != "open" or live["merge_commit_sha"] != sha
-            or live["base"]["sha"] != first or live["head"]["sha"] != second
-            or live["head"]["ref"] != branch or live["base"]["ref"] != "dev"):
+    if not same_candidate(root, run["pull_requests"][0], source["id"], branch, sha, tree, read):
         return None
-    return int(push["id"])
+
+    # An active workflow alone is insufficient if its corresponding job was skipped.
+    run_id = int(run["id"])
+    jobs = read(f"{root}/actions/runs/{run_id}/jobs?per_page=100")
+    owners = [job for job in jobs["jobs"] if job["name"] == SHARED[path]]
+    if jobs["total_count"] != len(jobs["jobs"]) or len(owners) != 1:
+        return None
+    job = owners[0]
+    if (job["status"] != "in_progress" or job["run_id"] != run_id
+            or job["run_attempt"] != 1 or job["head_sha"] != sha):
+        return None
+    return run_id
 
 
 def main() -> None:
-    """Uncertainty leaves both jobs scheduled in their own groups."""
+    """Only publish a scheduling decision after every read succeeds."""
     try:
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
         run = match(event, dict(os.environ), checkout())
@@ -85,8 +112,8 @@ def main() -> None:
         return
     if run:
         with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as out:
-            print(f"push={run}", file=out)
-        print(f"Equivalent push run {run}. This PR will run the complete merge candidate.")
+            print(f"pr_run={run}", file=out)
+        print(f"Equivalent PR job active in run {run}. Skipping only the duplicate push job.")
     else:
         print("No proven overlap. Keeping independent checks.")
 

@@ -23,6 +23,10 @@ fn feedback(time_s: f64, depth: f64) -> Feedback {
 }
 
 fn runtime() -> Execution {
+    runtime_at(0.01)
+}
+
+fn runtime_at(dt: f64) -> Execution {
     let definition = json!({"machine_id":"diagnostic-test","axes":[
         {"axis_id":"axis","minimum":0.0,"maximum":10.0,"neutral":0.0,"max_rate":10.0}
     ]});
@@ -39,7 +43,7 @@ fn runtime() -> Execution {
     Execution::interactive(
         &package,
         &config,
-        0.01,
+        dt,
         feedback(0.0, 0.0),
         "epoch".into(),
         BTreeSet::from(["axis".into()]),
@@ -313,4 +317,46 @@ fn bounded_pair_diagnostics_report_truncation() {
     assert_eq!(penetration["violating_pairs"].as_array().unwrap().len(), 32);
     assert_eq!(penetration["truncated"], true);
     assert!(penetration["violating_pairs"][0]["normal_force_n"].is_null());
+}
+
+#[test]
+fn wait_rounding_and_read_only_observation_errors_do_not_change_the_schedule() {
+    struct Clock {
+        dt: f64,
+        time: f64,
+        calls: u64,
+    }
+    impl Physics for Clock {
+        fn step(&mut self, _: &BTreeMap<String, f64>) -> Result<Feedback, Error> {
+            self.calls += 1;
+            self.time += self.dt;
+            Ok(feedback(self.time, 0.0))
+        }
+    }
+    for (dt, ticks) in [(0.002, 1000), (0.003, 666)] {
+        let mut run = runtime_at(dt);
+        assert_eq!(run.wait_duration_ticks(dt / 2.0).unwrap(), 1);
+        assert_eq!(run.wait_duration_ticks(6.0 * dt).unwrap(), 6);
+        assert_eq!(run.wait_duration_ticks(2.0).unwrap(), ticks);
+        for invalid in [0.0, -dt, f64::NAN, f64::INFINITY, 2.0 + dt] {
+            assert!(run.wait_duration_ticks(invalid).is_err());
+        }
+        let mut engine = Clock {
+            dt,
+            time: 0.0,
+            calls: 0,
+        };
+        let start = run.snapshot();
+        assert!(run.wait_ticks(ticks + 1, &mut engine).is_err());
+        assert_eq!(run.snapshot(), start);
+        assert_eq!(engine.calls, 0);
+        let results = run
+            .wait_recorded(2.0, &mut engine, |_| Err::<(), _>("projection failed"))
+            .unwrap();
+        assert_eq!(results.len(), 100);
+        assert!(results.iter().all(Result::is_err));
+        assert_eq!(engine.calls, ticks);
+        assert_eq!(run.live_tick().unwrap(), ticks);
+    }
+    assert!(runtime_at(0.000001).wait_duration_ticks(2.0).is_err());
 }

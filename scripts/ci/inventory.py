@@ -32,7 +32,7 @@ SCOPES = {
     "demo/package": ("installed Linux", "pinned OpenIndustries", "offline install, identity, restart"),
     "distribution/installed": ("installed workspace", "OI, reference recording", "MCP, HTML, independent playback, offline restart"),
     "embodied-playback/playback": ("browser", "P5.6 recordings", "24 trial rescore"),
-    "execution/physics": ("default, debug + MuJoCo, WASM, release", "grasp-gantry, projects126, P5.3, Aegis", "projects.json, physics.json, ignored ownership, collision, WebGL loss, forks and recovery"),
+    "execution/physics": ("default, debug + MuJoCo, WASM, release", "grasp-gantry, projects126, P5.3, Aegis", "projects.json, physics.json, Cartesian wait, ignored ownership, collision, WebGL loss, forks and recovery"),
     "execution/offline-resume": ("isolated offline Chromium", "native-dwell-handoff", "no checkout or network during resume"),
     "goose-spike/native": ("Goose + Linux MuJoCo", "P5.6, P8, P9, trajectory", "budget, replanning and recovery"),
     "independent-workcell/kit": ("WASM + Studio", "workcell package", "revision binding"),
@@ -62,7 +62,7 @@ def read(path: Path) -> Record:
 
 def job_spec(slug: str, key: str, job: Record) -> Record:
     """Keep matrix and conditions intact, including conditional uploads."""
-    scope = (("read-only", "PR merge parents", "tree and event equivalence")
+    scope = (("read-only", "push tree and PR merge parents", "live PR job, tree and event equivalence")
              if key == "overlap" else SCOPES[f"{slug}/{key}"])
     needs = job.get("needs", [])
     cases, artifacts = [], []

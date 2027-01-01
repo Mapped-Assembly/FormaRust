@@ -6,24 +6,38 @@ import { Parser, Lexer, Evaluator, data } from '@actions/expressions';
 
 const { workflows } = JSON.parse(readFileSync(new URL('./baseline.json', import.meta.url)));
 const groups = new Set();
-let shared = 0;
 
-function policy(rules, event, id, options = {}) {
+function evaluator(event, id, options = {}) {
   const github = {
     event_name: event, run_id: String(id), run_attempt: options.attempt ?? '1',
     ref_type: options.type ?? 'branch', ref_name: options.branch ?? 'topic',
-    ref_protected: options.protected ?? false,
-    event: {number: event === 'pull_request' ? options.pr ?? 6 : null, repository: {default_branch: 'main'}}
+    ref_protected: options.protected ?? false, repository: 'org/repo',
+    event: {
+      number: event === 'pull_request' ? options.pr ?? 6 : null,
+      repository: {default_branch: options.defaultBranch ?? 'main', fork: false},
+      pull_request: event === 'pull_request' ? {
+        head: {repo: {full_name: options.fork ? 'other/repo' : 'org/repo', fork: !!options.fork}}
+      } : null
+    }
   };
-  const needs = {overlap: {result: options.result ?? 'success', outputs: {push: options.match ?? ''}}};
+  const needs = {overlap: {result: options.result ?? 'success', outputs: {pr_run: options.match ?? ''}}};
   const vars = {FORMA_CI_FULL: options.full ? 'true' : ''};
   const context = JSON.parse(JSON.stringify({github, needs, vars}), data.reviver);
+  const cancelled = {
+    name: 'cancelled', minArgs: 0, maxArgs: 0,
+    call: () => new data.BooleanData(options.cancelled ?? false)
+  };
+  return source => {
+    const tokens = new Lexer(source).lex().tokens;
+    const expression = new Parser(tokens, ['github', 'needs', 'vars'], [cancelled]).parse();
+    return new Evaluator(expression, context, new Map([['cancelled', cancelled]])).evaluate().coerceString();
+  };
+}
+
+function policy(rules, event, id, options = {}) {
+  const evaluate = evaluator(event, id, options);
   function expand(value) {
-    return value.replace(/\$\{\{([\s\S]*?)\}\}/g, (_, source) => {
-      const tokens = new Lexer(source).lex().tokens;
-      const expression = new Parser(tokens, ['github', 'needs', 'vars'], []).parse();
-      return new Evaluator(expression, context).evaluate().coerceString();
-    }).toLowerCase();
+    return value.replace(/\$\{\{([\s\S]*?)\}\}/g, (_, source) => evaluate(source)).toLowerCase();
   }
   return {key: expand(rules.group), cancel: expand(rules['cancel-in-progress']) === 'true'};
 }
@@ -49,25 +63,39 @@ for (const workflow of Object.values(workflows)) {
     assert.notEqual(direct.key, policy(rule, event, 14).key);
     assert.notEqual(direct.key, first.key);
   }
-
-  for (const job of Object.values(workflow.jobs)) {
-    if (!job.concurrency) continue;
-    shared++;
-    const jobRule = job.concurrency;
-    const push = policy(jobRule, 'push', 20);
-    const owner = policy(jobRule, 'pull_request', 21, {match: '20'});
-    assert.equal(push.key, owner.key);
-    assert(owner.cancel && !push.cancel);
-    for (const options of [{branch:'dev'}, {branch:'main'}, {branch:'release/v1'},
-                           {type:'tag'}, {protected:true}, {attempt:'2'}, {full:true}]) {
-      assert.notEqual(policy(jobRule, 'push', 20, options).key, owner.key);
-    }
-    for (const options of [{}, {match:'19'}, {match:'20', result:'failure'},
-                           {match:'20', attempt:'2'}, {match:'20', full:true}]) {
-      assert.notEqual(policy(jobRule, 'pull_request', 21, options).key, push.key);
-    }
-  }
 }
 assert.equal(groups.size, 18);
-assert.equal(shared, 3);
-console.log('Verified PR isolation for all 18 workflows and all 3 shared job groups.');
+
+for (const [slug, name] of [['ci', 'validate'], ['execution', 'physics'], ['openforma-adapter', 'authoring']]) {
+  const {jobs} = workflows[`.github/workflows/${slug}.yml`];
+  const job = jobs[name];
+  assert.deepEqual(job.needs, ['overlap']);
+  assert.equal(job.concurrency, undefined);
+
+  function check(event, options, probe, run) {
+    const evaluate = evaluator(event, 20, {result: probe ? 'success' : 'skipped', ...options});
+    const label = `${slug} ${event} ${JSON.stringify(options)}`;
+    assert.equal(evaluate(jobs.overlap.if), String(probe), `${label} overlap`);
+    assert.equal(evaluate(job.if), String(run), `${label} ${name}`);
+  }
+
+  // A positive match can suppress only the duplicate push, never a PR or a retry.
+  check('push', {match: '21'}, true, false);
+  check('push', {}, true, true);
+  check('push', {result: 'failure', match: '21'}, true, true);
+  check('push', {result: 'skipped', match: '21'}, true, true);
+  for (const options of [{branch: 'dev'}, {branch: 'main'}, {branch: 'release/v1'},
+                         {defaultBranch: 'topic'}, {type: 'tag'}, {protected: true},
+                         {attempt: '2'}, {full: true}]) {
+    check('push', options, false, true);
+  }
+  for (const options of [{}, {fork: true}, {attempt: '2'}, {full: true}]) {
+    check('pull_request', options, false, true);
+  }
+  // A job rerun can retain the first attempt's successful probe output.
+  check('push', {attempt: '2', result: 'success', match: '21'}, false, true);
+  check('push', {full: true, result: 'success', match: '21'}, false, true);
+  check('pull_request', {result: 'success', match: '21'}, false, true);
+  check('pull_request', {cancelled: true}, false, false);
+}
+console.log('Verified PR isolation for all 18 workflows and the 3 duplicate push checks.');

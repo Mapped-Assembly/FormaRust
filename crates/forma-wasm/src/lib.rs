@@ -206,6 +206,37 @@ impl Runtime {
             .wait(seconds, &mut self.engine)
             .map_err(js_error)
     }
+    /// Execute one duration wait and read observations at Rust-owned tick offsets.
+    pub fn wait_recorded(
+        &mut self,
+        epoch: &str,
+        revision: u64,
+        seconds: f64,
+        request: &str,
+    ) -> Result<String, JsValue> {
+        if self.execution.runtime_epoch() != Some(epoch)
+            || self.execution.runtime_revision() != Some(revision)
+        {
+            return Err(js_error("Stale wait request"));
+        }
+        // Validate the host-bound observation scope before any physical steps.
+        self.observe(request)?;
+        let mut request: forma_core::observation::ObservationRequest =
+            serde_json::from_str(request).map_err(js_error)?;
+        let config = &self.config;
+        let observations = self
+            .execution
+            .wait_recorded(seconds, &mut self.engine, |state| {
+                request.identity.runtime_revision = state.runtime_revision().unwrap_or(revision);
+                request.project_execution(config, state)
+            })
+            .map_err(js_error)?;
+        let observations = observations
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(js_error)?;
+        serde_json::to_string(&observations).map_err(js_error)
+    }
     /// Use the shared model-independent solver with a disposable host scratch FK callback.
     pub fn check_reachability(
         &self,
