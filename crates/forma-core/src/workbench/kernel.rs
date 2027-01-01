@@ -260,13 +260,19 @@ impl Solid {
         let mut all = self.layers.clone();
         all.extend_from_slice(&second);
         let mut layers = vec![];
-        for pair in levels(&all).windows(2) {
+        let stations = levels(&all);
+        // With a single slab the outer rectangle is the entire boundary. At
+        // a step, shared sides can end partway along a wall. Keep combine's
+        // first retained segment and winding so indexed blends still pick
+        // the same physical edges and vertices in either operand order.
+        let flat_union = stations.len() == 2 && matches!(mode, Mode::Union);
+        for pair in stations.windows(2) {
             let (lo, hi) = (pair[0], pair[1]);
             let at = (lo + hi) * 0.5;
             let a = section(&self.layers, at);
             let b = section(&second, at);
-            let loops = if let (Mode::Union, Some([p, q]), Some([r, s])) =
-                (mode, rectangle_extents(&a), rectangle_extents(&b))
+            let loops = if let (true, Some([p, q]), Some([r, s])) =
+                (flat_union, rectangle_extents(&a), rectangle_extents(&b))
             {
                 if (0..2).all(|i| p[i] <= r[i] && s[i] <= q[i]) {
                     a
@@ -533,4 +539,42 @@ pub(super) fn ring(p: &Face, offset: f64) -> R<Option<Solid>> {
         loops,
     }])
     .map(Some)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn block(x: f64, y: f64, h: f64) -> Solid {
+        let face = vec![xy(x, y), xy(40., y), xy(40., 32.), xy(x, 32.)];
+        Solid::extrude(polygon(&face), h).unwrap()
+    }
+
+    #[test]
+    fn stepped_unions_keep_order_even_when_the_first_wall_is_split() {
+        let base = block(0., 0., 14.);
+        for top in [block(20., 16., 26.), block(0., 16., 26.)] {
+            for (a, b) in [(&base, &top), (&top, &base)] {
+                let joined = a.boolean(b, Mode::Union).unwrap();
+                let left = &a.layers[0].loops;
+                let right = &b.layers[0].loops;
+                let expected = combine(left, right, Mode::Union).unwrap();
+                let starts = |w: &Loop| w.iter().map(|e| e.a).collect::<Vec<_>>();
+                assert_eq!(starts(&joined.layers[0].loops[0]), starts(&expected[0]));
+            }
+        }
+    }
+
+    #[test]
+    fn nested_boxes_keep_four_sides_through_long_histories() {
+        let mut stock = block(39., 0., 3.);
+        for width in 2..=128 {
+            let outer = block(40. - f64::from(width), 0., 3.);
+            stock = stock.boolean(&outer, Mode::Union).unwrap();
+            assert_eq!(stock.layers[0].loops[0].len(), 4);
+            assert_eq!(stock.volume(), f64::from(width) * 32. * 3.);
+            stock = stock.boolean(&block(39., 0., 3.), Mode::Union).unwrap();
+            assert_eq!(stock.layers[0].loops[0].len(), 4);
+        }
+    }
 }
