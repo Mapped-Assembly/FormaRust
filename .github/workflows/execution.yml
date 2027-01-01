@@ -283,6 +283,10 @@ jobs:
           LD_LIBRARY_PATH: /tmp/forma-mujoco
         run: |
           python scripts/portability/verify_live_html.py target/live-kit target/live-html
+      - name: Compare native and Studio mesh exports, offline transforms and continued physics
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: python scripts/portability/live_mesh.py target/agent-studio.html target/live-html/mesh
       - name: Check offline sequence playback, clock contention and Studio export
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco

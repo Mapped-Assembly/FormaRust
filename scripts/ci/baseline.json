@@ -782,6 +782,7 @@
             "Verify offline Studio, Workbench and live HTML through WebGL loss and recovery",
             "Compare blocked and recovered delivery forks in installed offline HTML",
             "Export two live HTML worlds twice and compare offline runs to native",
+            "Compare native and Studio mesh exports, offline transforms and continued physics",
             "Check offline sequence playback, clock contention and Studio export",
             "Reopen a live workcell on the same tick across native and offline Studio",
             "Verify explicit forks across native MuJoCo and offline Studio",
@@ -998,7 +999,7 @@
           ]
         }
       },
-      "sha256": "150f51900c5407e784aba2c5e0cbe52dda8095fb4364ebef06caa15452ffa5bd"
+      "sha256": "a447f69f2a295959c16662cec9eabfb53e45fb8fa6d99fe71878b19b9cf168bb"
     },
     ".github/workflows/goose-spike.yml": {
       "name": "Goose P0 spike",

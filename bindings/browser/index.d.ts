@@ -145,6 +145,8 @@ export function openWorkerRuntime(files:Map<string,Uint8Array>|Uint8Array,packag
  cartesian:{scene_id:string;scene_revision:number;site:string;timestep:number}|null;
  liveInventory(input:string):Promise<string>;
  moveTool(request:CartesianCommand):Promise<Record<string,unknown>>;
+ /** Read compiled HTML eligibility inputs without stepping the frozen worker. */
+ htmlGeometry():Promise<{configuration_sha256:string;geoms:Record<string,unknown>[]} | null>;
  checkpoint(op:'save',steps?:AgentPosition[]):Promise<Uint8Array>;
  /** Create a new run from a frozen instance checkpoint. The parent worker stays paused. */
  checkpoint(op:'fork',steps?:AgentPosition[]):Promise<{parent:Uint8Array;child:Uint8Array}>;

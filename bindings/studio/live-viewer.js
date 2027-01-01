@@ -11,13 +11,27 @@ const el = id => document.getElementById(id);
 const text = (id, value) => { el(id).textContent = value; };
 const url = bytes => URL.createObjectURL(new Blob([bytes], {type:'application/zip'}));
 
-function geometry(g) {
+function geometry(g, meshes) {
+  if (g.type === 7) {
+    // physicsScene already supplies millimetres in the compiled mesh frame.
+    // Keep the index for software drawing, picking and instanced rendering.
+    const data = meshes?.[g.mesh_id];
+    if (!data?.positions.length || !data.indices.length || data.positions.length%3 ||
+        data.indices.length%3 || !data.positions.every(Number.isFinite) ||
+        data.indices.some(i=>!Number.isInteger(i) || i<0 || i>=data.positions.length/3))
+      throw Error('Invalid compiled triangle mesh for '+g.id+'. Re-export the original workcell.');
+    const shape = new THREE.BufferGeometry();
+    shape.setAttribute('position',new THREE.Float32BufferAttribute(data.positions,3));
+    shape.setIndex(data.indices);
+    shape.computeVertexNormals();
+    return shape;
+  }
   const [x,y,z] = g.size_mm;
   if (g.type === 0) return new THREE.PlaneGeometry(2*x,2*y);
   if (g.type === 6) return new THREE.BoxGeometry(2*x,2*y,2*z);
   if (g.type === 5) return new THREE.CylinderGeometry(x,x,2*y,48).rotateX(Math.PI/2);
   if (g.type === 2) return new THREE.SphereGeometry(x,32,16);
-  throw Error('Unsupported geom '+g.type+'. Export a box, cylinder or sphere workcell.');
+  throw Error('Unsupported geom '+g.id+' (type '+g.type+'). Use a box, cylinder, sphere or mesh.');
 }
 
 function build(model) {
@@ -36,10 +50,11 @@ function build(model) {
   }
   for (const geom of model.geoms) {
     const parent = group.byId.get(geom.body);
-    if (!parent || !geom.color[3]) continue;
+    if (!geom.color[3]) continue;
+    if (!parent) throw Error('Missing pose body for visible geom '+geom.id);
     const color = new THREE.Color(...geom.color.slice(0,3)).convertSRGBToLinear();
-    const key = JSON.stringify([geom.type, ...geom.size_mm]);
-    if (!shapes.has(key)) shapes.set(key,{shape:geometry(geom), meshes:[]});
+    const key = geom.type===7 ? 'mesh:'+geom.mesh_id : JSON.stringify([geom.type, ...geom.size_mm]);
+    if (!shapes.has(key)) shapes.set(key,{shape:geometry(geom,model.meshes), meshes:[]});
     const {shape, meshes} = shapes.get(key);
     const mesh = new THREE.Mesh(shape,new THREE.MeshStandardMaterial({color,roughness:.72}));
     meshes.push(mesh);

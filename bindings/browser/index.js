@@ -28,6 +28,25 @@ function hasSolverWarning(state){
  return false;
 }
 
+function geomColor(model,i) {
+ const material=model.geom_matid[i];
+ return material>=0?slice(model.mat_rgba,material*4,4):slice(model.geom_rgba,i*4,4);
+}
+
+// One row per compiled geom, including hidden rows to preserve diagnostic
+// indices. Only requested for HTML. Never copy mesh buffers into the archive.
+function htmlGeometry(model,pin) {
+ const roles=10; // MuJoCo 4.1 mjNTEXROLE
+ const geoms=Array.from({length:model.ngeom},(_,i)=>{
+  const material=model.geom_matid[i],kind=model.geom_type[i];
+  return {group:model.geom_group[i],body:model.geom_bodyid[i],kind,
+   size:slice(model.geom_size,3*i,3),color:geomColor(model,i),
+   textured:material>=0 && model.mat_texid.subarray(material*roles,(material+1)*roles).some(id=>id>=0),
+   mesh_faces:kind===7 ? model.mesh_facenum[model.geom_dataid[i]] ?? 0 : 0};
+ });
+ return {configuration_sha256:pin,geoms};
+}
+
 /** Share mesh extraction and live rigid transforms with the free-rotor lab.
  * MuJoCo can fuse fixed components into the world for single-joint models. */
 export function physicsScene(model,data,bodyNames,geomNames,pin,includeWorld=false){
@@ -37,7 +56,7 @@ export function physicsScene(model,data,bodyNames,geomNames,pin,includeWorld=fal
    if(![0,1,2].includes(model.geom_group[i]))continue;
    const type=model.geom_type[i],mesh=model.geom_dataid[i];
    if(type===7&&!meshes[mesh])meshes[mesh]={positions:slice(model.mesh_vert,model.mesh_vertadr[mesh]*3,model.mesh_vertnum[mesh]*3,1000),indices:slice(model.mesh_face,model.mesh_faceadr[mesh]*3,model.mesh_facenum[mesh]*3)};
-   geoms.push({id:geomNames[i],body:model.geom_bodyid[i],type,mesh_id:String(mesh),position_mm:slice(model.geom_pos,i*3,3,1000),quaternion:slice(model.geom_quat,i*4,4),size_mm:slice(model.geom_size,i*3,3,1000),color:model.geom_matid[i]>=0?slice(model.mat_rgba,model.geom_matid[i]*4,4):slice(model.geom_rgba,i*4,4)});
+   geoms.push({id:geomNames[i],body:model.geom_bodyid[i],type,mesh_id:String(mesh),position_mm:slice(model.geom_pos,i*3,3,1000),quaternion:slice(model.geom_quat,i*4,4),size_mm:slice(model.geom_size,i*3,3,1000),color:geomColor(model,i)});
   }
   return {
    model:{format:'forma.physics-scene',units:'mm',up_axis:'Z',handedness:'right',configuration_sha256:pin,bodies,meshes,geoms},
@@ -83,6 +102,7 @@ function openMeasurements(archive, initial) {
         stepLive();
       }
     },
+    htmlGeometry:()=>null,
     saveLive(steps) {
       if (steps.length) throw Error('A study has no pending machine commands.');
       return archive.save_study();
@@ -514,6 +534,7 @@ async function loadMachine(files,packagePath,taskPath,wasmOptions,engineOptions,
      if(!config.artifacts.some(a=>a.path===path))throw Error('Unknown artifact');
      return files.get(path);
     },
+    htmlGeometry:()=>htmlGeometry(model,pin),
     saveLive(steps){
      const state=liveState();
      return liveInputs(files).save(runtime,state.values,JSON.stringify(steps));
@@ -728,6 +749,7 @@ export function openWorkerRuntime(files,packagePath,taskPath,embedded){
     snapshot:()=>({...current,error:error??current.error}),frame:()=>frame,axes:data.axes,pendingProgram:data.pendingProgram,
     cartesian:data.cartesian,moveTool:request=>call('cartesian',request),
     assets:data.assets,asset:path=>call('asset',path),
+    htmlGeometry:()=>call('htmlGeometry'),
     liveInventory:input=>call('inventory',input),
     agent:request=>call('agent',request),
     checkpoint:(op,steps=[])=>call('checkpoint',{op,steps,tick:current.tick}),

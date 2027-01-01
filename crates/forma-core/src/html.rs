@@ -1,5 +1,6 @@
 //! Standalone HTML targets for pinned live machine tasks and committed recordings.
 mod capabilities;
+pub mod geometry;
 mod replay;
 use crate::{
     execution::{Execution, Feedback},
@@ -239,6 +240,37 @@ pub fn export_live_html(
     inputs: &[Vec<u8>],
     sequence: bool,
 ) -> Result<(String, Value), String> {
+    assemble(runtime, kit, inputs, sequence, |_| Ok(()))
+}
+
+/// Studio packages a single worker capture. Require its compiled geometry
+/// before embedding the world. Measurement-only studies have no model.
+pub fn export_studio_html(
+    runtime: &Value,
+    kit: &BTreeMap<String, Vec<u8>>,
+    bytes: Vec<u8>,
+    compiled: Option<geometry::StudioGeometry>,
+) -> Result<String, String> {
+    let mut compiled = compiled;
+    assemble(runtime, kit, &[bytes], false, |world| {
+        if world["profile"] == "eco-retention/1" {
+            return Ok(());
+        }
+        compiled
+            .take()
+            .ok_or("model: missing compiled geometry. Reopen the workcell.")?
+            .check(world, runtime)
+    })
+    .map(|(html, _)| html)
+}
+
+fn assemble(
+    runtime: &Value,
+    kit: &BTreeMap<String, Vec<u8>>,
+    inputs: &[Vec<u8>],
+    sequence: bool,
+    mut check: impl FnMut(&Value) -> Result<(), String>,
+) -> Result<(String, Value), String> {
     if !(if sequence { 3..=33 } else { 1..=2 }).contains(&inputs.len()) {
         return Err(
             "worlds: invalid checkpoint count. Supply one checkpoint, an optional variant, or a sequence of 3 to 33 checkpoints.".into(),
@@ -250,6 +282,7 @@ pub fn export_live_html(
     let mut transfers = std::collections::BTreeSet::new();
     for (index, bytes) in inputs.iter().enumerate() {
         let world = checkpoint_manifest(bytes).map_err(|e| format!("worlds[{index}]: {e}"))?;
+        check(&world)?;
         if sequence && (world["agent_eligible"] != true || !world["transfer"].is_object()) {
             return Err(format!("worlds[{index}]: sequence requires an initial transfer. Supply an unforked tick-zero transfer with one goal."));
         }

@@ -32,14 +32,17 @@ pub fn cli(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     if args.first().is_some_and(|arg| arg == "html") {
         return super::live_html::export(&args[1..]);
     }
-    let (reply, _) = execute(args, false)?;
+    let (reply, _) = execute(args, None)?;
     println!("{reply}");
     Ok(())
 }
 
 /// Reconstruct the source in a private native engine before embedding it.
-pub(super) fn validated_world(path: &str) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-    let (reply, bytes) = execute(&["inspect".into(), path.into()], true)?;
+pub(super) fn validated_world(
+    path: &str,
+    kit: &Value,
+) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let (reply, bytes) = execute(&["inspect".into(), path.into()], Some(kit))?;
     if reply["status"] != "running" {
         return Err(
             "live html requires an in-flight move. Save with live move before completion.".into(),
@@ -117,7 +120,7 @@ pub(super) fn submit_goal(
 
 fn execute(
     args: &[String],
-    for_html: bool,
+    kit: Option<&Value>,
 ) -> Result<(Value, Vec<u8>), Box<dyn std::error::Error>> {
     const USAGE:&str="live html [--expect-manifest PREVIOUS.json] SAVE KIT OUTPUT.html [VARIANT_SAVE] | live html --delivery PARENT BLOCKED RECOVERED PLAN.json KIT OUTPUT.html | live fork SAVE_OR_SLOT NEW_SAVE | live inventory SAVE NEW_SAVE | live import SAVE SLOT | live recover SLOT NEW_SAVE | live inspect|observe SAVE_OR_SLOT | live hold SAVE TICKS NEW_SAVE | live resume SAVE TICKS NEW_SAVE [--benchmark-out FILE] | live next SAVE TICKS NEW_SAVE | live move FOLDER_OR_SAVE INSTANCE POSITION_JSON TICKS NEW_SAVE";
     let [op, input, rest @ ..] = args else {
@@ -159,7 +162,7 @@ fn execute(
         if op == "fork" {
             bytes = fork_checkpoint(&bytes, &uuid::Uuid::new_v4().simple().to_string())?;
         }
-        let (files, checkpoint) = LiveCheckpoint::read(&bytes, for_html)?;
+        let (files, checkpoint) = LiveCheckpoint::read(&bytes, kit.is_some())?;
         match checkpoint {
             LiveCheckpoint::Machine(cursor) => (files, Some(*cursor)),
             LiveCheckpoint::Study(mut study) => {
@@ -179,8 +182,8 @@ fn execute(
         return Err("Requires MuJoCo 4.1.0".into());
     }
     let (mut run, mut engine, config, mut observation) = restore(&files, cursor.as_ref())?;
-    if for_html {
-        super::live_html::visible_geoms(&engine, config.get("live_program").is_some())?;
+    if kit.is_some() {
+        super::live_html::visible_geoms(&engine, config.get("live_program").is_some(), kit)?;
     }
     let mut remaining = Vec::new();
     if let Some(cursor) = cursor {

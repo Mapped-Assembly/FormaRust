@@ -37,7 +37,7 @@ fn geometry(engine: &Engine) -> Result<Value> {
             .map(|i| json!({"index":i,"name":engine.name(1,i),"parent":*m.body_parentid.add(i)}))
             .collect();
         let mut geoms = Vec::new();
-        for (i, color) in visible_geoms(engine, false)? {
+        for (i, color) in visible_geoms(engine, false, None)? {
             let kind = *m.geom_type.add(i);
             let body = *m.geom_bodyid.add(i);
             let mm = |p: *const f64| {

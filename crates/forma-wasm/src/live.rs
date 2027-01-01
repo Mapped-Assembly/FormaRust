@@ -196,7 +196,7 @@ pub fn fork_live(bytes: &[u8], nonce: &str) -> Result<Vec<u8>, JsValue> {
 #[wasm_bindgen]
 pub fn export_live_html(
     bytes: Vec<u8>,
-    runtime: &str,
+    metadata: &str,
     viewer: Vec<u8>,
     worker: Vec<u8>,
     forma: Vec<u8>,
@@ -213,10 +213,8 @@ pub fn export_live_html(
     .into_iter()
     .map(|(k, v)| (k.to_owned(), v))
     .collect();
-    let runtime = serde_json::from_str(runtime).map_err(js_error)?;
-    forma_core::html::export_live_html(&runtime, &kit, &[bytes], false)
-        .map(|(html, _)| html)
-        .map_err(js_error)
+    let (runtime, compiled) = serde_json::from_str(metadata).map_err(js_error)?;
+    forma_core::html::export_studio_html(&runtime, &kit, bytes, compiled).map_err(js_error)
 }
 
 /// Bounded, run-specific physical transfer trial. All requests go through the
