@@ -5,7 +5,7 @@ use super::{
     instance::{Binding, Position},
     live::MAX_TICKS,
     observed,
-    transfer::{distance, position},
+    transfer::{complete_body_contacts, distance, position},
     validate_invocation, ActionRequest, Execution, Feedback, Map,
 };
 use crate::{factory::inventory::Live, identifier, observation::contact_key, Error};
@@ -78,6 +78,16 @@ pub(super) struct Batch {
     settle_ticks: u64,
     axis_tolerance: f64,
     trace: Vec<Value>,
+}
+
+/// Bound pairs may be sparse, but even one missing report invalidates
+/// the continuous support history of a batch.
+fn load_forces(f: &Feedback, push: &str, support: &str) -> Result<(f64, f64), Error> {
+    if !complete_body_contacts(f) {
+        return Err(fail("Incomplete batch contacts"));
+    }
+    let force = |key: &str| f.observations.get(key).copied().unwrap_or(0.);
+    Ok((force(push), force(support)))
 }
 
 fn transact(inv: &mut Live, owner: &str, tick: u64, action: Value) -> Result<(), Error> {
@@ -381,15 +391,8 @@ impl Batch {
                 / travel;
             w.linear = reading("linear_speed_m_s")?;
             w.angular = reading("angular_speed_rad_s")?;
-            if observed(f, "contact_pairs_complete") != Some(1.)
-                || observed(f, "body_contact_pairs_complete") != Some(1.)
-            {
-                return Err(fail("Incomplete batch contacts"));
-            }
-            // The pair names were bound at tick zero. Omitted known pairs in a
-            // complete sample have zero force.
-            let force = f.observations.get(&w.push).copied().unwrap_or(0.);
-            w.force = f.observations.get(&w.support).copied().unwrap_or(0.);
+            let (force, support) = load_forces(f, &w.push, &w.support)?;
+            w.force = support;
             if l.stage == self.stage {
                 w.peak = w.peak.max(force);
             }
@@ -542,4 +545,32 @@ impl Batch {
             "loads":self.measurements(),"trace":self.trace});
         state
     }
+}
+
+#[test]
+fn batch_rejects_partial_reports_even_with_explicit_forces() {
+    let push = r#"body_contact:["carton","driver"]"#;
+    let support = r#"body_contact:["bed","carton"]"#;
+    let mut frame = Feedback {
+        time_s: 0.,
+        positions: Map::new(),
+        observations: Map::from([
+            ("contact_pairs_complete".into(), 1.),
+            (push.into(), 1.),
+            (support.into(), 0.49),
+        ]),
+        fault: None,
+        joints: vec![],
+    };
+    assert!(load_forces(&frame, push, support).is_err());
+    frame
+        .observations
+        .insert("body_contact_pairs_complete".into(), 1.);
+    assert_eq!(load_forces(&frame, push, support).unwrap(), (1., 0.49));
+    frame.observations.remove(push);
+    assert_eq!(load_forces(&frame, push, support).unwrap(), (0., 0.49));
+    frame
+        .observations
+        .insert("contact_pairs_complete".into(), 0.);
+    assert!(load_forces(&frame, push, support).is_err());
 }
