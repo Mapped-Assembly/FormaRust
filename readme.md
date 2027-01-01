@@ -1,16 +1,28 @@
-# FormaRust
+![FormaRust — CAD, assembly and simulation. Example 01, Meridian. Three rings and a globe turn inside a fixed brass frame.](docs/meridian/Meridian.webp)
 
-**Give your coding agent a machine to build.** FormaRust lets it design editable parts, assemble them and run a simulation you can control in a browser.
-
-[![Meridian. Three nested rings and a blue globe turn inside a fixed brass frame. Four dials track the hinge angles.](docs/meridian/Meridian.webp)](docs/meridian/Meridian.html?raw=true)
-
-**[Download Meridian](docs/meridian/Meridian.html?raw=true)** · [Inspect the 3D model on GitHub](docs/meridian/preview.md) · [How it works](docs/meridian/README.md)
-
-Meridian is a 264-part armillary sphere. The animation shows one cycle. To run it yourself, open the downloaded HTML offline and press **M** to cut motor power. Watch what the off-center moon does to the inner ring. Press **M** again, select the **Ecliptic** dial to hold that joint and press **R** to reverse the others.
+**FormaRust** gives your coding agent the tools to design editable parts, assemble them and run a physics simulation you can control in your browser.
 
 ## Send this to your coding agent
 
-Give your preferred coding agent this repository and the prompt below. The [Meridian guide](docs/meridian/README.md) shows where to find the model, motor controls and simulation clock.
+Replace the brackets with your idea, or expand an example below for a complete prompt.
+
+```text
+Use https://github.com/Mapped-Assembly/FormaRust to build [a machine].
+Put it in [a setting] and let me control [part of the system].
+
+Model the parts, assemble them and simulate how they move. Test what
+happens when [something goes wrong]. Give me the editable source,
+an offline HTML file I can open in a browser and a way to repeat the test.
+```
+
+## Examples
+
+**01 · Meridian** — [Download the armillary sphere](docs/meridian/Meridian.html?raw=true) · [Inspect the 3D model](docs/meridian/preview.md) · [How it works](docs/meridian/README.md)
+
+Open the HTML file and press **M** to cut motor power. Watch how the off-center moon pulls on the inner ring.
+
+<details>
+<summary>Ask your agent to add a brake to Meridian</summary>
 
 ```text
 Use https://github.com/Mapped-Assembly/FormaRust and read docs/meridian/README.md.
@@ -20,10 +32,14 @@ Give me an offline HTML file I can try. Measure how far the joint turns
 before it stops at 1× and 2× speed, then show me how you tested it.
 ```
 
-<details>
-<summary><strong>Try another project</strong> · Drive a forklift through a working warehouse</summary>
+</details>
 
-In [Blindspot](https://isayahc.github.io/projects/blindspot.html), select **Free traffic** and **Manual**. Drive forklift 07 to Dock 03 with **WASD**, brake with **Space** and change cameras with **C**. Workers and carts keep moving while you drive.
+**02 · Blindspot** — [Drive a forklift through a working warehouse](https://isayahc.github.io/projects/blindspot.html)
+
+Select **Free traffic** and **Manual**. Drive forklift 07 to Dock 03 with **WASD** and brake with **Space**. Workers and carts keep moving while you drive.
+
+<details>
+<summary>Ask your agent to compare manual and automatic braking</summary>
 
 ```text
 Use https://github.com/Mapped-Assembly/FormaRust to build a warehouse
