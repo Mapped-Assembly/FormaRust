@@ -221,3 +221,22 @@ pub(super) fn install(root: &Path, stage: &Path, result: &AssetResult) -> Result
     )?;
     Ok(())
 }
+
+#[test]
+fn older_base_uses_the_highest_version_on_disk_for_this_asset() {
+    let root = tempfile::tempdir().unwrap();
+    let base = AssetVersion {
+        asset_id: "plate".into(),
+        version: 1,
+    };
+    let assets = root.path().join("assets");
+    for path in ["plate/v1", "plate/v7", "other/v12"] {
+        fs::create_dir_all(assets.join(path)).unwrap();
+    }
+    assert_eq!(next_version(root.path(), &base).unwrap(), 8);
+    fs::create_dir(assets.join(format!("plate/v{}", u64::MAX))).unwrap();
+    assert_eq!(
+        next_version(root.path(), &base).unwrap_err().to_string(),
+        "Asset versions exhausted"
+    );
+}
