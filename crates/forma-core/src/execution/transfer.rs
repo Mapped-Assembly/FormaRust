@@ -157,10 +157,7 @@ impl Transfer {
     }
 
     fn snapshot(&self, inv: &Live) -> Value {
-        let mut state = inv.state.clone();
-        for receipt in state["receipts"].as_array_mut().unwrap() {
-            receipt["mode"] = json!("mujoco");
-        }
+        let mut state = super::receipts::Controller::Transfer.snapshot(inv);
         state["transfer"] = json!({"id":self.spec.id,"payload":self.spec.payload,"driver_contact":self.driven,
             "stable_samples":self.settled,"location":self.location,"decision":self.decision,
             "status":if self.decision.is_some(){self.location.unwrap_or("pending_reconciliation")}else{"pending_reconciliation"}});
@@ -238,7 +235,9 @@ impl Transfer {
                 .map_err(|_| reject("REPLAY"))?;
             self.reconcile(inv, decision, tick, completed)?;
         }
-        if self.snapshot(inv) != *state {
+        let mut replay = self.snapshot(inv);
+        super::receipts::match_legacy(&mut replay, state);
+        if replay != *state {
             return Err(reject("REPLAY"));
         }
         Ok(())

@@ -127,3 +127,17 @@ fn settled_loads_cannot_verify_a_timed_out_stage() {
     assert_eq!(row["verified"], false);
     assert_eq!(row["physical_verified"], true);
 }
+
+#[test]
+fn opening_holds_do_not_claim_physical_evidence() {
+    let (batch, inv, _) = line();
+    let state = batch.snapshot(&inv);
+    let rows = state["receipts"].as_array().unwrap();
+    assert_eq!(rows.len(), 10);
+    for row in rows {
+        assert_eq!(row["command"]["action"]["kind"], "reserve");
+        assert_eq!(row["engine"], "mujoco");
+        assert_eq!(row["evidence"], "reservation");
+    }
+    assert!(inv.state["receipts"][0].get("engine").is_none());
+}

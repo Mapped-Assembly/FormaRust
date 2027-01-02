@@ -549,10 +549,7 @@ impl Batch {
     }
 
     pub(super) fn snapshot(&self, inv: &Live) -> Value {
-        let mut state = inv.state.clone();
-        for receipt in state["receipts"].as_array_mut().unwrap() {
-            receipt["mode"] = json!("mujoco");
-        }
+        let mut state = super::receipts::Controller::Batch.snapshot(inv);
         state["batch"] = json!({"status":self.status,"stage":self.stage,"clearance":self.retry.is_some(),
             "loads":self.measurements(),"trace":self.trace});
         state

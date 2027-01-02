@@ -172,7 +172,7 @@ impl Router {
         let load = &self.loads[step.lane];
         json!({"status":self.status,"phase":step.phase,"stage":self.stage,"operator":load.operator,
             "lot":load.lot,"verified":self.stock.verified,"held":self.loads.len()-self.stock.verified,
-            "virtual":0,"retry":self.retry,"stock":self.stock.live.state,"conflicts":self.stock.conflicts,
+            "virtual":0,"retry":self.retry,"stock":super::receipts::Controller::Routing.snapshot(&self.stock.live),"conflicts":self.stock.conflicts,
             "loads":self.loads,"trace":self.trace,"required_ticks":self.required,"settled_ticks":self.settled})
     }
 

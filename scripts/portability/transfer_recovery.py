@@ -186,6 +186,8 @@ def trial(
     )
     assert not pending["history"]["events"] and pending["transfer"]["decision"] is None
     assert pending["transfer"]["driver_contact"] == (goal != 10)
+    assert pending["receipts"][0]["engine"] == "mujoco"
+    assert pending["receipts"][0]["evidence"] == "reservation"
     # A crash after motion but before committing can be resolved on either host.
     if outcome != "pending_reconciliation":
         native("move", paused, "west", 150, 1, archive("unacknowledged"), reject=True)
@@ -218,7 +220,12 @@ def trial(
             state["revision"] == len(state["receipts"]) == 2
             and not state["reservations"]
         )
-        assert expected[0]["receipt"]["mode"] == "mujoco"
+        receipt = expected[0]["receipt"]
+        assert receipt == state["receipts"][1]
+        assert receipt["engine"] == receipt["mode"] == "mujoco"
+        assert receipt["evidence"] == (
+            "settled_at_destination" if outcome == "delivered" else "settled_at_source"
+        )
         if outcome == "delivered":
             assert not state["lots"] and len(events) == 1
             assert events[0]["action"] == {
