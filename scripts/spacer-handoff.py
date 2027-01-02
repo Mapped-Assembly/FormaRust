@@ -318,6 +318,23 @@ def audit(binary: Path, root: Path, controls: Path, arm: str, out: Path) -> Json
         raise ValueError("Stock replaced or duplicated")
     history = returned["stock"]["history"]
     pulls = history["events"]
+    # The uninterrupted native control measures each boundary independently
+    # of the stock ledger. All arms use a 2 ms engine step.
+    timings = [
+        {
+            "operation": ref[i]["command"]["action"]["request_id"],
+            "request_tick": round(ref[i - 1]["result"]["observation"]["time_s"] / 0.002),
+            "completion_tick": round(ref[i]["result"]["receipt"]["time_s"] / 0.002),
+        }
+        for i in (-6, -3)
+    ]
+    if (
+        any(t["request_tick"] >= t["completion_tick"] for t in timings)
+        or incoming["stock"]["timings"] != timings[:1]
+        or returned["stock"]["timings"] != timings
+        or [event["tick"] for event in pulls] != [t["request_tick"] for t in timings]
+    ):
+        raise ValueError("Stock timing differs from the native pull boundaries")
     if (
         len(pulls) != 2
         or pulls[:1] != incoming["stock"]["history"]["events"]

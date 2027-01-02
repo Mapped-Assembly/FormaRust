@@ -628,14 +628,11 @@ impl Execution {
             .as_ref()
             .and_then(|s| s.production.as_ref())
             .map(|f| f.snapshot());
-        if self
-            .interactive
-            .as_ref()
-            .and_then(|s| s.stock.as_ref())
-            .map(|s| s.snapshot())
-            != cursor.stock
-        {
-            return Err(fail("Stock differs from verified pull history"));
+        let stock = self.interactive.as_ref().and_then(|s| s.stock.as_ref());
+        match (stock, &cursor.stock) {
+            (None, None) => {}
+            (Some(actual), Some(saved)) if actual.matches_checkpoint(saved) => {}
+            _ => return Err(fail("Stock differs from verified pull history")),
         }
         if restored != cursor.factory {
             return Err(fail("Factory state differs from verified workcell history"));
