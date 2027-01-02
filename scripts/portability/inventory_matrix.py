@@ -33,8 +33,8 @@ FIXTURES = {
 TRACES = {
     "shift-mill": "889f3cf57c65516096f3e5f5fd8d1a3e0bbd48487ccd92bae9eb6375fc21f808",
     "shift-warehouse": "9a8589b3537746f4ad936a89e336633d822cc251a10d88add0425af40d3d46c2",
-    "contention": "12825713b5d21bb32180b0f547be8591ee9e21bd97223971cb7295edb7d27666",
-    "warehouse": "4d569fb6877a734328ba56dd5c6baeb84d651dd08f4bfa2343086a84148d6653",
+    "contention": "edcb4ba5fc7d90a8e75be8a7c2ce2e5fca6cb27af7e356b6c40d869d8d4ab2e6",
+    "warehouse": "f8beec6bfcc82bba8a3a372897d339b4c280e0aff6d244fb7892244386587a1f",
 }
 
 
