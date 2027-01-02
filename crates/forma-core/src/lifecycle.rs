@@ -294,6 +294,23 @@ impl Ledger {
         self.entities.get(id)
     }
 
+    /// Immediate inputs in transform order followed by directly packed IDs
+    /// in sorted order. Dispatch preserves contents, while unpacking removes them.
+    pub fn direct_inputs(&self, id: &str) -> Result<impl Iterator<Item = &String>, Error> {
+        let record = self
+            .record(id)
+            .ok_or_else(|| Error::new("REFERENCE", id, "Unknown physical entity"))?;
+        let event = record
+            .created
+            .checked_sub(1)
+            .map(|i| &self.history.events[i as usize].action);
+        let sources = match event {
+            Some(Action::Transform { inputs, .. }) => inputs.as_slice(),
+            _ => &[],
+        };
+        Ok(sources.iter().chain(&record.contents))
+    }
+
     /// Collect the entity, its current or dispatched contents, and all contributing input lots.
     /// A mixed batch records all potential inputs for each output.
     pub fn lineage(&self, id: &str) -> Result<BTreeSet<String>, Error> {
@@ -303,17 +320,7 @@ impl Ledger {
             if !visited.insert(current.clone()) {
                 continue;
             }
-            let record = self
-                .record(&current)
-                .ok_or_else(|| Error::new("REFERENCE", &current, "Unknown physical entity"))?;
-            pending.extend(record.contents.iter().cloned());
-            if record.created > 0 {
-                if let Action::Transform { inputs, .. } =
-                    &self.history.events[record.created as usize - 1].action
-                {
-                    pending.extend(inputs.iter().cloned());
-                }
-            }
+            pending.extend(self.direct_inputs(&current)?.cloned());
         }
         Ok(visited)
     }

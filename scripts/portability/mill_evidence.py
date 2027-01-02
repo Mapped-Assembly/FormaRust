@@ -29,6 +29,7 @@ def history(recipe: Json, ledger: Json, trace: list[Json], variant: str) -> None
     events = lifecycle["events"]
     shipped = variant in {"clear", "recovered"}
     loaded = shipped or variant == "slip"
+    assert ledger["input_ids"] == (["box"] if loaded else [])
     operations = ["cut"]
     if variant != "narrow":
         operations.append("wrap")
@@ -227,6 +228,7 @@ def mill_evidence(project: Path, variant: str, start: Json, end: Json, result: J
     before = start["inventory"]["process"]
     assert before["status"] == "running" and not before["trace"]
     assert not before["ledger"]["lifecycle"]["events"]
+    assert before["ledger"]["input_ids"] == [] and before["ledger"]["lineage"] == ["pallet"]
     assert sorted(before["ledger"]["reservations"]) == ["blank", "core", "film", "label", "pallet", "yarn"]
     process = end["inventory"]["process"]
     ledger, trace = process["ledger"], process["trace"]
@@ -274,7 +276,7 @@ def mill_evidence(project: Path, variant: str, start: Json, end: Json, result: J
             "yarn_left_mg", "yield_ppm", "film_drawn_mm", "film_applied_mm",
             "film_waste_mm", "film_left_mm", "shipped", "reservations",
         )},
-        "pallet_lineage": ledger["lineage"],
+        "pallet_input_ids": ledger["input_ids"], "pallet_lineage": ledger["lineage"],
         "boundaries": [row["tick"] for row in trace],
         "minimum_carriage_n": process["measurements"]["minimum_carriage_n"],
         "maximum_drift_mm": process["measurements"]["maximum_drift_mm"],

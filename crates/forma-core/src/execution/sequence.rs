@@ -147,7 +147,24 @@ impl Sequence {
             ),
             _ => crate::factory::inventory::match_legacy_claims(&mut replay[key], &state[key]),
         }
-        super::stage::match_legacy_trace(&mut replay, state, self.descriptor().inventory);
+        // Before input_ids, assembly stored the kit in lineage. The mill
+        // already stored full pallet ancestry. Compare the original fields
+        // against reconstructed values without changing the live sequence.
+        match self {
+            Self::Assembly(_) if state[key].get("input_ids").is_none() => {
+                let fields = replay[key].as_object_mut().unwrap();
+                let inputs = fields.remove("input_ids").unwrap();
+                fields.insert("lineage".into(), inputs);
+            }
+            Self::Process(_) if state[key]["ledger"].get("input_ids").is_none() => {
+                replay[key]["ledger"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("input_ids");
+            }
+            _ => {}
+        }
+        super::stage::match_legacy_trace(&mut replay, state, key);
         // Older process/1 archives predate both window start fields. Compare
         // their entire original trace against the newly adjudicated replay.
         if matches!(self, Self::Process(_))

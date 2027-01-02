@@ -37,6 +37,23 @@ fn dispatched_carton_traces_back_to_opening_stock_and_inbound_delivery() {
         assert_eq!(ledger.record(id).unwrap().retired, Some(8));
     }
     assert_eq!(ledger.record("trim").unwrap().retired, Some(9));
+    assert_eq!(
+        ledger
+            .direct_inputs("box")
+            .unwrap()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["blank", "roll"]
+    );
+    assert_eq!(
+        ledger
+            .direct_inputs("pallet")
+            .unwrap()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["box"]
+    );
+    assert!(ledger.direct_inputs("blank").unwrap().next().is_none());
     assert_eq!(ledger.record("blank").unwrap().created, 1);
     assert_eq!(ledger.record("yarn").unwrap().created, 0);
     assert_eq!(
@@ -148,6 +165,11 @@ fn unpack_at_destination_keeps_identity_and_removes_it_from_dispatch() {
     assert_eq!(ledger.active()["box"], Location::At("dock".into()));
     assert_eq!(ledger.active()["roll"], Location::Inside("box".into()));
     assert!(ledger.record("pallet").unwrap().contents.is_empty());
+    assert!(ledger.direct_inputs("pallet").unwrap().next().is_none());
+    assert_eq!(
+        ledger.lineage("pallet").unwrap(),
+        ["pallet".to_owned()].into()
+    );
     assert_eq!(ledger.record("box").unwrap().retired, None);
 }
 

@@ -414,14 +414,16 @@ def check_microquad_replay(service: Path, projects: Path, work: Path) -> list[st
     rejected.append("microquad_early_dispatch")
 
     for variant, change in (
-        ("clear", "lineage"), ("clear", "proof"), ("clear", "tail"),
+        ("clear", "input_ids"), ("clear", "lineage"), ("clear", "proof"), ("clear", "tail"),
         ("misaligned", "seat"), ("missing-pin", "latch"), ("low-shoe", "verdict"),
     ):
         source = projects / f"microquad-{variant}/native/final.forma.zip"
         record = cursor(source)
         state = record["inventory"]["assembly"]
         if change == "lineage":
-            state["lineage"].pop()
+            state["lineage"].remove(state["product"])
+        elif change == "input_ids":
+            state["input_ids"].append(state["product"])
         elif change == "proof":
             state["trace"][-2]["load_n"] = 0
         elif change == "tail":
@@ -509,6 +511,8 @@ def check_mill_replay(service: Path, projects: Path, work: Path) -> list[str]:
     rejected.append("mill_early_dispatch")
     for variant, change in (
         ("clear", "quantity"),
+        ("clear", "input_ids"),
+        ("clear", "lineage"),
         ("blocked", "shipment"),
         ("recovered", "obstruction"),
         ("wrong-stop", "retry"),
@@ -521,6 +525,10 @@ def check_mill_replay(service: Path, projects: Path, work: Path) -> list[str]:
         if change == "quantity":
             ledger["cloth_mg"] += 1
             ledger["trim_mg"] -= 1
+        elif change == "input_ids":
+            ledger["input_ids"] = ["roll"]
+        elif change == "lineage":
+            ledger["lineage"].remove("yarn")
         elif change == "shipment":
             ledger["shipped"] = True
         elif change == "obstruction":
