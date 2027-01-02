@@ -426,6 +426,7 @@ impl Ledger {
         json!({
             "lifecycle":self.life.history(), "active":roots, "reservations":reservations,
             "claims":crate::factory::inventory::exclusive_claims(owner, reservations.iter().copied(), &[]),
+            "input_ids":self.life.direct_inputs(&r.pallet.entity.id).expect("validated pallet").collect::<Vec<_>>(),
             "lineage":self.life.lineage(&r.pallet.entity.id).expect("validated pallet"),
             "feed_mm":self.feed,"width_mm":self.width,
             "yarn_mg":self.consumed,"cloth_mg":self.cloth,"trim_mg":trim,

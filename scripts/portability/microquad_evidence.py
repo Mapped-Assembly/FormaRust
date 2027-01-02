@@ -24,7 +24,8 @@ def stock(plan: Json, state: Json, completed: bool, tick: int) -> None:
     assert state["verified"] == (18 if completed else 0) and state["virtual"] == 0
     assert state["held"] == (0 if completed else 18)
     assert sorted(state["reservations"]) == ([] if completed else sorted(kit))
-    assert sorted(state["lineage"]) == (sorted(kit) if completed else [])
+    assert state["input_ids"] == (list(kit) if completed else [])
+    assert state["lineage"] == (sorted([*kit, plan["product"]]) if completed else [])
 
     history = state["lifecycle"]
     initial = {row["entity"]["id"]: row for row in history["initial"]}
@@ -160,7 +161,8 @@ def microquad_evidence(project: Path, variant: str, start: Json, end: Json, resu
         assert measured["lift_mm"] >= plan["minimum_lift_mm"] and measured["frame_support_n"] == 0
         assert state["joints"][3]["pad_n"] == 0 and all(j["pad_n"] > 0 for j in state["joints"][:3])
     return {
-        "verified": state["verified"], "held": state["held"], "lineage_inputs": state["lineage"],
+        "verified": state["verified"], "held": state["held"], "lineage_inputs": state["input_ids"],
+        "product_lineage": state["lineage"],
         "peak_lift_mm": measured["peak_lift_mm"], "minimum_load_n": measured["minimum_load_n"],
         "proof_ticks": measured["proof_ticks"], "phase": state["phase"], "cause": trace[-1]["cause"],
         "boundaries": [row["tick"] for row in trace],

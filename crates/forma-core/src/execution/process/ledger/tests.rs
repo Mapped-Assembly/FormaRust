@@ -57,14 +57,17 @@ fn measured_conversion_preserves_nested_manifest_and_leaves_waste_onsite() {
     assert_eq!(s["film_waste_mm"], 50);
     assert_eq!(s["reservations"], json!(["tag", "card", "base", "work"]));
     l.pack(3).unwrap();
+    assert_eq!(check(&l)["input_ids"], json!([]));
     assert_eq!(check(&l)["active"]["roll"], json!({"inside":"carton"}));
     l.load(4).unwrap();
+    assert_eq!(check(&l)["input_ids"], json!(["carton"]));
     assert_eq!(check(&l)["reservations"], json!(["base"]));
     assert_eq!(
         check(&l)["claims"],
         json!({"base":{"owner":"loom","lot":"base","kind":"exclusive_input"}})
     );
     l.ship(5).unwrap();
+    assert_eq!(check(&l)["input_ids"], json!(["carton"]));
     let s = check(&l);
     assert_eq!(
         s["lineage"],

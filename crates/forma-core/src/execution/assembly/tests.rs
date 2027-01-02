@@ -167,3 +167,35 @@ fn missing_bed_cannot_prove_release_at_the_proof_boundary() {
     assert_eq!(a.snapshot()["phase"], "proof");
     assert!(a.ledger.history().events.is_empty());
 }
+
+#[test]
+fn product_lineage_includes_the_output_without_crediting_an_extra_part() {
+    let (mut a, _) = proof();
+    let pending = a.snapshot();
+    assert_eq!(pending["lineage"], json!([]));
+    assert_eq!(pending["input_ids"], json!([]));
+    a.assemble(1).unwrap();
+    let inputs: Vec<_> = a.plan.kit.iter().map(|c| c.id.clone()).collect();
+    let mut ancestry = inputs.clone();
+    ancestry.push(a.plan.product.clone());
+    ancestry.sort();
+    let sequence = Sequence::Assembly(a);
+    let mut state = sequence.snapshot();
+    let product = &state["assembly"];
+    assert_eq!(product["input_ids"], json!(inputs));
+    assert_eq!(product["lineage"], json!(ancestry));
+    assert_eq!(product["verified"], 18);
+    sequence.verify(&state, false, false).unwrap();
+    let mut wrong = state.clone();
+    wrong["assembly"]["lineage"] = json!(inputs);
+    assert!(sequence.verify(&wrong, false, false).is_err());
+    state["assembly"]
+        .as_object_mut()
+        .unwrap()
+        .remove("input_ids");
+    assert!(sequence.verify(&state, false, false).is_err());
+    state["assembly"]["lineage"] = json!(inputs);
+    sequence.verify(&state, false, false).unwrap();
+    state["assembly"]["lineage"][0] = json!("unknown");
+    assert!(sequence.verify(&state, false, false).is_err());
+}

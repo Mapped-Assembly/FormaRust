@@ -256,18 +256,27 @@ impl Assembly {
 
     pub(super) fn snapshot(&self) -> Value {
         let p = &self.plan;
-        let ids: Vec<_> = p.kit.iter().map(|c| &c.id).collect();
-        let (reservations, lineage) = if self.status == "completed" {
-            (vec![], ids)
+        let (reservations, input_ids, lineage) = if self.status == "completed" {
+            let inputs = self
+                .ledger
+                .direct_inputs(&p.product)
+                .expect("assembled product")
+                .collect::<Vec<_>>();
+            let ancestry = self.ledger.lineage(&p.product).expect("assembled product");
+            (vec![], inputs, ancestry)
         } else {
-            (ids, vec![])
+            (
+                p.kit.iter().map(|c| &c.id).collect(),
+                vec![],
+                Default::default(),
+            )
         };
         json!({"status":self.status,"stage":self.stage,"phase":p.steps[self.stage].phase,
             "stage_count":p.steps.len(),"trace":self.trace,"measurements":self.measurements,
             "joints":self.joints,"seats":self.seats,"kit":p.kit,"product":p.product,
-            "verified":lineage.len(),"held":reservations.len(),"virtual":0,"reservations":reservations,
+            "verified":input_ids.len(),"held":reservations.len(),"virtual":0,"reservations":reservations,
             "claims":crate::factory::inventory::exclusive_claims(&p.owner, reservations.iter().copied(), &[]),
-            "lineage":lineage,"lifecycle":self.ledger.history()})
+            "input_ids":input_ids,"lineage":lineage,"lifecycle":self.ledger.history()})
     }
 
     fn assemble(&mut self, tick: u64) -> Result<(), Error> {
