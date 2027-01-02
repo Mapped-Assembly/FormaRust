@@ -133,6 +133,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         return discovery::run(&args[0]);
     }
     #[cfg(feature = "mujoco")]
+    if args == ["electromechanical"] {
+        return physics::drive::cli();
+    }
+    #[cfg(feature = "mujoco")]
     if args.first().is_some_and(|op| op == "spacer-cell") {
         return physics::spacer::cli(&args[1..]);
     }

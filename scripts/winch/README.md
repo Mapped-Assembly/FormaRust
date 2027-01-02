@@ -11,12 +11,23 @@ python3 -m unittest discover -s scripts/ci -p test_winch433.py -v
 python3 scripts/winch/reference.py
 ```
 
-Run the red gates explicitly. They must fail on the M0 base. Discovery alone cannot pass the numerical gate. Enable these checks in normal CI with the measured adapter in M2 (motion) and M3 (protection). Remove the Rust ignore when discovery ships.
+## M2 · Native power loop
+
+Using the MuJoCo 4.1.0 link and loader environment from execution.yml, run
 
 ```sh
-cargo test --locked -p forma-core --test winch433 -- --ignored
-FORMA_WINCH_REPORT=target/winch433.json python3 scripts/winch/acceptance.py
+cargo test --locked -p forma-core --test winch433
+cargo test --locked -p forma-service --features mujoco --test drive433
+cargo build --locked -p forma-service --features mujoco
+python3 scripts/winch/verify_drive.py target/debug/forma-service target/winch433
+FORMA_WINCH_REPORT=target/winch433-10.json python3 scripts/winch/acceptance.py RuntimeAcceptance.test_motion RuntimeAcceptance.test_steady
 ```
+
+The integration test launches the installed CLI at 100 and 50 µs. Optional report prefixes produce -10.json and -20.json. Protection remains a separate red M3 gate. No oracle is loaded by Rust.
+
+Send the JSON returned by verify_drive.request to `forma-service electromechanical` on stdin. It uses the M1 fixture with the load lowered for the frozen 5 m stroke. The service returns the compiled graph, optional replacement graph, generated MJCF, accepted ticks and samples each millisecond. Movement is an optional connector translation in scene metres after a whole millisecond, before the next tick. Recompilation determines continuity. The model supports one series drive chain at full duty with independent sensor wiring. This qualification has no arbitrary circuit solver, protection, slack, slip or reversal model.
+
+Use one independent upward coordinate q in the taut limit. With n = G/r the motor speed is n times measured slide velocity, reflected armature is J n², and the MuJoCo motor maps shaft torque to force with gain n. Each trial begins with a copy of the last accepted MuJoCo data. Solve the winding equation at midpoint with temperature-dependent resistance, back EMF and nonnegative diode current. Apply net torque to the trial using RK4. Iterate on returned velocity and temperature until both changes are at most 1e−12 in SI, at most 12 trials. An open circuit retains winding energy and removes battery input. Diode extinction is clamped within one substep. Compare reflected shaft reaction to payload force balance and account for work, heat and losses before swapping buffers. Failure discards the trial without advancing the accepted clock or publishing a partial run.
 
 The native MuJoCo host must advertise physics.electromechanical as measured physics. The report is a JSON map keyed by the experiment names below. Use the field names and millisecond keys printed by reference.py. Populate them from signed engine observations. Never feed oracle output into acceptance. The numerical comparison alone cannot authenticate provenance. Require a clean rerun from pinned inputs, raw traces, compiled graph, revisions, solver settings, accepted ticks and per-channel entity IDs for sign-off.
 

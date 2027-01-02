@@ -5,6 +5,7 @@ pub mod archive;
 pub mod assembly_graph;
 pub mod capabilities;
 pub mod dependencies;
+pub mod drive;
 pub mod eco;
 pub mod edit;
 pub mod execution;
