@@ -3,6 +3,7 @@ pub mod asset_slide;
 mod benchmark;
 pub mod cad_machine;
 mod checkpoint;
+pub mod drive;
 pub mod guarded;
 pub mod live;
 mod live_html;

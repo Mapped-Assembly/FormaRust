@@ -63,6 +63,9 @@ impl Host {
                 Self::Native(version) => version,
                 _ => None,
             };
+            if engine.is_some() {
+                ops["physics.electromechanical"] = operation("measured_physics", None);
+            }
             ops["physics.interactive"] = operation(
                 "measured_physics",
                 engine.is_none().then_some("ADAPTER_UNAVAILABLE"),
