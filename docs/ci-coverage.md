@@ -51,7 +51,7 @@ the complete YAML, including unnamed commands and conditions. A matrix job's
 status uses the listed name plus the matrix values. The inventory describes
 what should run. Use job results and artifacts to establish what actually ran.
 
-- [projects.json](../scripts/ci/projects.json) pins 55 project IDs and 126 invalid
+- [projects.json](../scripts/ci/projects.json) pins 55 project IDs and 129 invalid
   inputs after [#416](https://github.com/Mapped-Assembly/FormaRust/pull/416).
   The [build-tree suite](https://github.com/Mapped-Assembly/FormaRust/actions/runs/53080281948)
   and [installed Linux suite](https://github.com/Mapped-Assembly/FormaRust/actions/runs/53080282084)

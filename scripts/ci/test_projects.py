@@ -21,7 +21,7 @@ class ProjectCoverage(unittest.TestCase):
         """Either producer may report the full inventory in any order."""
         self.report["rejected_inputs"].reverse()
         self.assertEqual(len(self.report["cases"]), 55)
-        self.assertEqual(len(set(self.report["rejected_inputs"])), 126)
+        self.assertEqual(len(set(self.report["rejected_inputs"])), 129)
         projects.check(self.report, "new")
 
     def test_installed_report_gate(self) -> None:
@@ -69,6 +69,18 @@ class ProjectCoverage(unittest.TestCase):
         ids[ids.index("wrong_owner")] = "wrong_unit"
         with self.assertRaisesRegex(ValueError, "wrong_owner.*wrong_unit"):
             projects.check(self.report)
+
+    def test_product_ancestry_controls(self) -> None:
+        """Require independent input and ancestry challenges on each product."""
+        ids = self.report["rejected_inputs"]
+        for product in ("mill", "microquad"):
+            for field in ("input_ids", "lineage"):
+                name = f"{product}_forged_{field}"
+                with self.subTest(name=name):
+                    ids.remove(name)
+                    with self.assertRaisesRegex(ValueError, name):
+                        projects.check(self.report)
+                    ids.append(name)
 
     def test_outcomes(self) -> None:
         """Catch changed decisions, missing resume evidence and stale candidate kits."""
