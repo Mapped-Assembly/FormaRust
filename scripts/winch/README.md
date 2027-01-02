@@ -20,16 +20,34 @@ cargo test --locked -p forma-core --test winch433
 cargo test --locked -p forma-service --features mujoco --test drive433
 cargo build --locked -p forma-service --features mujoco
 python3 scripts/winch/verify_drive.py target/debug/forma-service target/winch433
-FORMA_WINCH_REPORT=target/winch433-10.json python3 scripts/winch/acceptance.py RuntimeAcceptance.test_motion RuntimeAcceptance.test_steady
+FORMA_WINCH_REPORT=target/winch433-10.json python3 scripts/winch/acceptance.py
 ```
 
-The integration test launches the installed CLI at 100 and 50 µs. Optional report prefixes produce -10.json and -20.json. Protection remains a separate red M3 gate. No oracle is loaded by Rust.
+The integration test launches the installed CLI at 100 and 50 µs. Optional report prefixes produce -10.json and -20.json. The M3 checks also emit -traces-10.json and -traces-20.json with the signed motion, controller observations, transition causes and energy accounts. No oracle is loaded by Rust.
 
-Send the JSON returned by verify_drive.request to `forma-service electromechanical` on stdin. It uses the M1 fixture with the load lowered for the frozen 5 m stroke. The service returns the compiled graph, optional replacement graph, generated MJCF, accepted ticks and samples each millisecond. Movement is an optional connector translation in scene metres after a whole millisecond, before the next tick. Recompilation determines continuity. The model supports one series drive chain at full duty with independent sensor wiring. This qualification has no arbitrary circuit solver, protection, slack, slip or reversal model.
+Send the JSON returned by verify_drive.request to `forma-service electromechanical` on stdin. It uses the M1 fixture with the load lowered for the frozen 5 m stroke. The service returns the compiled graph, optional replacement graph, generated MJCF, accepted ticks and samples each millisecond. Movement is an optional connector translation in scene metres after a whole millisecond, before the next tick. Recompilation determines continuity. The model supports one series drive chain with independent sensor wiring. The cable remains taut. Slack, slip, regenerative battery charging and general circuit solving are outside this model.
 
 Use one independent upward coordinate q in the taut limit. With n = G/r the motor speed is n times measured slide velocity, reflected armature is J n², and the MuJoCo motor maps shaft torque to force with gain n. Each trial begins with a copy of the last accepted MuJoCo data. Solve the winding equation at midpoint with temperature-dependent resistance, back EMF and nonnegative diode current. Apply net torque to the trial using RK4. Iterate on returned velocity and temperature until both changes are at most 1e−12 in SI, at most 12 trials. An open circuit retains winding energy and removes battery input. Diode extinction is clamped within one substep. Compare reflected shaft reaction to payload force balance and account for work, heat and losses before swapping buffers. Failure discards the trial without advancing the accepted clock or publishing a partial run.
 
 The native MuJoCo host must advertise physics.electromechanical as measured physics. The report is a JSON map keyed by the experiment names below. Use the field names and millisecond keys printed by reference.py. Populate them from signed engine observations. Never feed oracle output into acceptance. The numerical comparison alone cannot authenticate provenance. Require a clean rerun from pinned inputs, raw traces, compiled graph, revisions, solver settings, accepted ticks and per-channel entity IDs for sign-off.
+
+## M3 · Sensing, interruption and recovery
+
+Use the same commands above. Both resolutions run against the unchanged reference and scorer. The native integration test launches [the M3 probes](protection.py) through the service binary. The following are measured synthetic results at 100 µs, not hardware ratings.
+
+| Intervention | Observation |
+| --- | --- |
+| Blocked, 35 A winding limit, passive fuse | 32.015 A²s after 50 ms and 202.165 A²s after 300 ms |
+| Same lock, 12 A winding limit | 2.129 A²s after 300 ms, 2.450 A supply current |
+| Series fuse at 100 A²s, 35 A limit | Opens at 149.9 ms. Replacement alone leaves duty at zero. |
+| Separate signal pins at 1 s | Feedback expires at 1.015 s. Reconnection alone leaves the latch set. |
+| Regulated heating, 0.8 versus 3 W/K | Passive final rises of 33.983 K and 8.732 K. First hot crossing at 107.703 s only with weaker cooling. |
+
+**Inputs.** Add `"settings":{"limit":35,"fuse":100}` and `"locked":true` to the cold characterization request. Omission defaults to 40 A and 500 A²s. Explicit null fuse means passive observation. The lock is a MuJoCo joint equality at the initial position. It does not set velocity, temperature, current or fault flags. Compare measured constraint force with the impulse inferred from torque and acceleration. Reaction work is signed in stop_work_j and deducted from exported losses. The averaged buck uses supply current equal to duty times winding current. Dose integrates squared midpoint supply current on accepted ticks, opening on the first threshold crossing. The short control removes power at release. Leaving it powered during acceleration can exhaust the remaining fuse budget even after the obstruction clears.
+
+Use `"actions":[[300,"release"],[350,"replace"],[400,"rearm"]]` for operator inputs at millisecond boundaries. A replacement cannot clear the motion latch. A speed setting enables sampled PI. A speed action changes its target. A move action edits connector placement and recompiles the assembly. The controller receives only delayed quantized positions through the wired signal path. Its speed estimate is invalid until two consecutive samples arrive. Fixed duty is independent of feedback. Run two lift and controlled descent cycles on one thermal state and compare to a separate integration of the measured winding current.
+
+**Thermal isolation.** The separate thermal_bench request takes cooling, active and segments of [regulated amperes, duration in ms]. It measures thermal hysteresis at 1 ms using a regulated source, independent of shaft dynamics. The same hysteresis controls the coupled drive current limit. The short live lift cycles validate thermal continuity, not a full-load overheat. Offline resume and cross-host trajectory replay remain M4.
 
 ## Frozen numerical cases
 

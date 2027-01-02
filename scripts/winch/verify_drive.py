@@ -6,6 +6,7 @@ from pathlib import Path
 from statistics import mean
 from typing import Any
 
+import protection
 from reference import targets
 from score import score
 
@@ -88,6 +89,15 @@ if __name__ == "__main__":
     reference = targets()
     for resolution in (10, 20):
         measured = verify(sys.argv[1], resolution, reference)
+        traces: dict[str, Any] = {}
+        protection.jam(sys.argv[1], request(resolution, 300, True), measured, traces)
+        protection.shifted_fuse(sys.argv[1], request(resolution, 300, True), traces)
+        protection.feedback(sys.argv[1], request(resolution, 3000, False), traces)
+        protection.temperature(sys.argv[1], measured, traces)
+        protection.cycle(sys.argv[1], request(resolution, 5000, False), traces)
+        score(measured, reference)
+        print(resolution, measured["fuse_s"], measured["thermal_s"])
         print(resolution, measured["nominal"], measured["lift"]["4000"], measured["unplug"]["1001"])
         if len(sys.argv) > 2:
+            Path(f"{sys.argv[2]}-traces-{resolution}.json").write_text(json.dumps(traces, allow_nan=False))
             Path(f"{sys.argv[2]}-{resolution}.json").write_text(json.dumps(measured, allow_nan=False))
