@@ -354,3 +354,38 @@ fn rolling_rejects_obstructed_inlet_without_consuming_delivery_or_time() {
     assert!(e.to_string().contains("obstructed"));
     assert_eq!(line.snapshot(), opening);
 }
+
+#[test]
+fn stream_dispatch_uses_the_local_sample_clock_without_a_phantom_millisecond() {
+    use forma_core::execution::stream::{Delivery, Stream};
+    let (pkg, mut task, cfg) = round_trip();
+    task["factory"]["project"]["initial"]
+        .as_array_mut()
+        .unwrap()
+        .truncate(1);
+    // Adding 10 ms at a 64 s origin rounds slightly upward on every step.
+    let engine = Samples {
+        time: 64.,
+        previous: 0.,
+        defect: "",
+    };
+    let mut session = Stream::new(pkg, task, cfg, 0.01, engine).unwrap();
+    for sequence in 1..=2 {
+        let result = session
+            .deliver(Delivery {
+                sequence,
+                lot: "source".into(),
+                destination: "truck".into(),
+            })
+            .unwrap();
+        assert_eq!(result["status"], "dispatched");
+        let events = result["ledger"]["history"]["events"].as_array().unwrap();
+        assert_eq!(events[0]["tick"], 0);
+        let dispatch = events.last().unwrap();
+        assert_eq!(dispatch["action"]["kind"], "dispatch");
+        let local = result["boundary"]["time_s"].as_f64().unwrap();
+        let steps = (local / 0.01).round() as u64;
+        assert!(local * 1000. > (steps * 10) as f64);
+        assert_eq!(dispatch["tick"], steps * 10);
+    }
+}

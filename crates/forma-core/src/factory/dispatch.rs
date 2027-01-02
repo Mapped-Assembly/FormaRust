@@ -253,8 +253,7 @@ impl Transfer {
         loads: &BTreeMap<String, u32>,
         haul: Option<(u32, &str)>,
     ) -> Result<Manifest, Error> {
-        let tick = |secs: f64| (secs * 1000.0 - 1e-7).ceil() as u32;
-        let now = tick(elapsed);
+        let now = super::measured_tick(elapsed, 0);
         let gates = self.receipt_gates(elapsed, receipts, true)?;
         let last_dock = gates.values().flatten().copied().max().unwrap_or_default();
         if !elapsed.is_finite()
@@ -361,6 +360,48 @@ mod tests {
     fn receipts() -> [Value; 2] {
         [("east", 0.5), ("west", 1.)]
             .map(|(id, time)| json!({"status":"completed","job":id,"action_id":id,"time_s":time}))
+    }
+
+    #[test]
+    fn dock_gates_and_manifest_agree_across_millisecond_boundaries() {
+        let line = fixture();
+        let opening = line
+            .loaded_manifest(0., &[], "van", &BTreeMap::new(), None)
+            .unwrap();
+        assert_eq!(opening.now, 0);
+        assert_eq!(opening.state["tick"], 0);
+        for (elapsed, expected) in [
+            (0.999999999999, 1000),
+            (1., 1000),
+            (1.000000000001, 1000),
+            (1.000000001, 1001),
+            (1.00025, 1001),
+        ] {
+            let mut measured = receipts();
+            measured[1]["time_s"] = json!(elapsed);
+            let manifest = line
+                .loaded_manifest(elapsed, &measured, "van", &BTreeMap::new(), None)
+                .unwrap();
+            assert_eq!(manifest.now, expected);
+            assert_eq!(manifest.state["gates"]["west"], expected);
+            assert_eq!(
+                manifest.ledger.history().events[1].tick,
+                u64::from(expected)
+            );
+            let terminal = line.snapshot("completed", elapsed, &measured);
+            assert_eq!(terminal["tick"], expected);
+            assert_eq!(terminal["gates"]["west"], expected);
+        }
+        // The calendar cannot advance to a future virtual deadline.
+        assert_eq!(line.snapshot("running", 1.00025, &[])["tick"], 1000);
+        let mut early = receipts();
+        early[0]["time_s"] = json!(1e-12);
+        assert_eq!(
+            line.receipt_gates(1., &early, true).unwrap()["east"],
+            Some(1)
+        );
+        early[0]["time_s"] = json!(0.);
+        assert!(line.receipt_gates(1., &early, true).is_err());
     }
 
     fn shuttle() -> (Transfer, [TripGates; 2]) {

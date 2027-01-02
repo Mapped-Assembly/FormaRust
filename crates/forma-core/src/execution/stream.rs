@@ -212,6 +212,7 @@ impl SessionResult {
         }
         if error.is_none() && run.status == "completed" && report["factory"]["status"] == "complete"
         {
+            let tick = u64::from(crate::factory::measured_tick(run.feedback.time_s, 1));
             for (i, slot) in slots.iter().enumerate() {
                 let id = qualify(&slot.entity.id);
                 let at = report["factory"]["ledger"]["active"][&slot.entity.id]["at"]
@@ -220,7 +221,7 @@ impl SessionResult {
                 ledger.apply(Event {
                     operation: format!("dispatch/{i}"),
                     expected_revision: ledger.history().events.len() as u64,
-                    tick: (run.feedback.time_s * 1000.).ceil() as u64,
+                    tick,
                     at: at.into(),
                     action: Action::Dispatch {
                         id,

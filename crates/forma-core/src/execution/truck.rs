@@ -2,7 +2,10 @@
 //! remains a free body throughout. Pack and departure times are observations,
 //! never deadlines or commands supplied by the machine package.
 use super::{fail, transfer_contacts::Contacts, Error, Execution, Feedback, Map};
-use crate::{factory::Transfer, observation::contact_key};
+use crate::{
+    factory::{measured_tick, Transfer},
+    observation::contact_key,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -386,12 +389,12 @@ impl Dispatch {
                 return Err(fail("Dock transfer moved before loading"));
             }
         }
-        self.change(Phase::Loading, tick(f.time_s));
+        self.change(Phase::Loading, measured_tick(f.time_s, 0));
         Ok(())
     }
 
     pub(super) fn step(&mut self, f: &Feedback, controls: &mut Map) -> Result<bool, Error> {
-        let t = tick(f.time_s);
+        let t = measured_tick(f.time_s, 0);
         let elapsed = t - self.began;
         let v = self.vehicle(f)?;
         let s = &self.spec;
@@ -555,7 +558,7 @@ impl Dispatch {
         time: f64,
         receipts: &[Value],
     ) -> Result<(), Error> {
-        let t = tick(time);
+        let t = measured_tick(time, 1);
         if self.delivery.is_some() {
             self.snapshot(factory, "completed", time, receipts)?;
             self.change(Phase::Delivered, t);
@@ -602,7 +605,7 @@ impl Dispatch {
     pub(super) fn report(&self, status: &str, f: &Feedback) -> Value {
         let mut events = self.events.clone();
         let phase = if matches!(status, "faulted" | "cancelled") {
-            events.push(json!({"phase": Phase::Held, "tick":tick(f.time_s)}));
+            events.push(json!({"phase": Phase::Held, "tick":measured_tick(f.time_s, 0)}));
             Phase::Held
         } else {
             self.phase
@@ -620,10 +623,6 @@ impl Dispatch {
         }
         report
     }
-}
-
-fn tick(time: f64) -> u32 {
-    (time * 1000.).round() as u32
 }
 
 #[cfg(test)]
