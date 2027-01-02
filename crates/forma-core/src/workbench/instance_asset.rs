@@ -173,6 +173,8 @@ fn compile(id: String, version: u64, design: &Design) -> Result<Plate, String> {
 }
 
 /// Compile an editable plate or prepare its next immutable version for one instance.
+/// Replacing an older pin branches from its exact source. Allocate above all
+/// registered filesystem versions of this asset, including unplaced versions.
 /// With an optional `binding` containing `instance_id` and `surface_id`, compile
 /// returns a full-precision `surface` and its pinned `selector`. Replacement
 /// rebinds this exact solid only and rechecks the candidate before returning.
@@ -221,7 +223,15 @@ pub fn prepare(input: &str) -> Result<String, String> {
                 return Err("CAD source does not match the base pin".into());
             }
             doc.edit(1, &json!({"op":"replace","node":node}).to_string(), false)?;
-            let version = base.version.checked_add(1).ok_or("Version overflow")?;
+            let version = editor
+                .scene()
+                .assets
+                .iter()
+                .filter(|asset| asset.id == base.asset_id)
+                .filter_map(|asset| asset.filesystem_version)
+                .fold(base.version, u64::max)
+                .checked_add(1)
+                .ok_or("Version overflow")?;
             let mut plate = compile(base.asset_id.clone(), version, &doc)?;
             if plate.asset.source_digest == prior.asset.source_digest {
                 return Err("Unchanged CAD source".into());

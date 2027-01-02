@@ -276,6 +276,19 @@ def trial(
     expected[selected]["asset_version"] = 2
     assert scene["instances"] == expected, scene["instances"]
 
+    # Branch the peer from its original pin while the selected instance owns v2.
+    other = deepcopy(node)
+    other["feature"]["width"] = 175
+    branch = dict(
+        edit, scene=scene, expected_revision=scene["revision"], instance_id=peer, node=other
+    )
+    third = prepare(page, branch)
+    assert third["asset"]["filesystem_version"] == 3
+    assert third["asset"]["manifest_path"] == f"assets/{kind}/v3/manifest.json"
+    assert third["scene"]["assets"] == [*scene["assets"], third["asset"]]
+    expected[1 - selected]["asset_version"] = 3
+    assert third["scene"]["instances"] == expected
+
     rebound = bind(template, scene, [first, second], f"{name}-rebound")
     old = original["configuration.json"]["instance_controls"]["instances"]
     new = rebound["configuration.json"]["instance_controls"]["instances"]
