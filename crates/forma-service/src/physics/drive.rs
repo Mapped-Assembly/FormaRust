@@ -1,5 +1,6 @@
 //! Native reduced hoist. Only converged MuJoCo trial data can become authoritative.
 use super::{engine_version, err, mj_copyData, mj_makeData, mj_step, Engine, Scratch, Vfs};
+use forma_core::drive::protection::{Bench, Controller, Settings};
 use forma_core::{
     assembly_graph,
     drive::{Drive, State},
@@ -18,6 +19,12 @@ struct Request {
     duration_ms: u32,
     steps_per_ms: u32,
     movement: Option<Movement>,
+    #[serde(default)]
+    settings: Settings,
+    #[serde(default)]
+    locked: bool,
+    #[serde(default)]
+    actions: Vec<(u32, Action)>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -25,6 +32,75 @@ struct Movement {
     after_ms: u32,
     instance: String,
     translation_m: [f64; 3],
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Action {
+    Release,
+    Replace,
+    Rearm,
+    Speed(f64),
+    Move(MovementTarget),
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MovementTarget {
+    instance: String,
+    translation_m: [f64; 3],
+}
+
+fn sensor(graph: &Value) -> Result<bool, Error> {
+    let mut ok = true;
+    for (from, to, domain) in [
+        ("encoder_v1", "control_v1", "signal"),
+        ("aux_v1", "encoder_v1", "positive"),
+        ("encoder_v1", "aux_v1", "return"),
+        ("control_v1", "drive_v1", "signal"),
+        ("aux_v1", "control_v1", "positive"),
+        ("control_v1", "aux_v1", "return"),
+        ("motor_v1", "encoder_v1", "shaft"),
+    ] {
+        let mut found = false;
+        let map = if domain == "shaft" {
+            "mechanical"
+        } else {
+            "schematic"
+        };
+        for edge in graph[map]
+            .as_object()
+            .ok_or_else(|| err("missing sensor graph"))?
+            .values()
+        {
+            let pair = if domain == "shaft" {
+                edge
+            } else {
+                &edge["ends"]
+            };
+            let model = |i: usize| {
+                &graph["bom"][pair[i].as_str().unwrap().split('.').next().unwrap()]["model"]
+            };
+            if model(0) == from
+                && model(1) == to
+                && graph["pins"][pair[0].as_str().unwrap()]["port"]["domain"] == domain
+            {
+                if found {
+                    return Err(err("ambiguous sensor connection"));
+                }
+                found = true;
+                if domain != "shaft" && edge["engaged"] != true {
+                    if from == "control_v1" || to == "control_v1" && from != "encoder_v1" {
+                        return Err(err("controller disconnected"));
+                    }
+                    ok = false;
+                }
+            }
+        }
+        if !found {
+            return Err(err("missing sensor binding"));
+        }
+    }
+    Ok(ok)
 }
 
 // Bind by component model and directed port pair, never fixture or link names.
@@ -109,6 +185,16 @@ fn run(mut req: Request) -> Result<Value, Error> {
     let study = req.study.to_string();
     let graph = assembly_graph::compile(&req.scene, &study)?;
     let mut live = connected(&graph)?;
+    let mut sensing = sensor(&graph)?;
+    let mut control = Controller::new(req.settings)?;
+    let mut locked = req.locked;
+    let mut events = Vec::new();
+    let mut actions = std::collections::BTreeMap::new();
+    for (t, a) in req.actions {
+        if t >= req.duration_ms || actions.insert(t, a).is_some() {
+            return Err(err("invalid intervention schedule"));
+        }
+    }
     let stroke = graph["bom"]
         .as_object()
         .unwrap()
@@ -126,6 +212,7 @@ fn run(mut req: Request) -> Result<Value, Error> {
  <option gravity="0 -9.81 0" timestep="{dt}" integrator="RK4"/>
  <worldbody><body><joint name="lift" type="slide" axis="0 1 0" armature="{reflected}"/>
  <geom type="box" size=".05 .05 .05" mass="{}"/></body></worldbody>
+ <equality><joint joint1="lift" active="false" solref=".001 1" solimp=".9999 .9999 .001"/></equality>
  <actuator><motor joint="lift" gear="{gear}"/></actuator></mujoco>"#,
         d.mass
     );
@@ -150,9 +237,51 @@ fn run(mut req: Request) -> Result<Value, Error> {
         return Err(err("movement outside run"));
     }
     for ms in 0..req.duration_ms {
+        if ms % 5 == 0 {
+            let before = control.report();
+            control.sample(ms, sensing.then(|| Drive::encoder(state, gear)));
+            if before["stale"] == false && control.report()["stale"] == true {
+                events.push(json!({"tick":ticks,"cause":"encoder_timeout"}))
+            }
+        }
+        if let Some(action) = actions.remove(&ms) {
+            let cause = match action {
+                Action::Release => {
+                    locked = false;
+                    "release"
+                }
+                Action::Replace => {
+                    control.replace()?;
+                    "replacement"
+                }
+                Action::Rearm => {
+                    control.rearm()?;
+                    "rearm"
+                }
+                Action::Speed(v) => {
+                    control.set_speed(v)?;
+                    "setpoint"
+                }
+                Action::Move(m) => {
+                    if movement.is_some() {
+                        return Err(err("conflicting movement"));
+                    }
+                    movement = Some(Movement {
+                        after_ms: ms,
+                        instance: m.instance,
+                        translation_m: m.translation_m,
+                    });
+                    "connector_move"
+                }
+            };
+            events.push(json!({"tick":ticks,"cause":cause}));
+        }
         if movement.as_ref().is_some_and(|m| m.after_ms == ms) {
             let m = movement.take().unwrap();
-            if graph["bom"][&m.instance]["model"] != "plug_v1" {
+            if !matches!(
+                graph["bom"][&m.instance]["model"].as_str(),
+                Some("plug_v1" | "control_v1")
+            ) {
                 return Err(err("only a connector can be repositioned"));
             }
             let inst = req
@@ -170,16 +299,20 @@ fn run(mut req: Request) -> Result<Value, Error> {
             req.study["revision"] = json!(req.scene.revision);
             let next = assembly_graph::compile(&req.scene, &req.study.to_string())?;
             live = connected(&next)?;
+            sensing = sensor(&next)?;
+            events
+                .push(json!({"tick":ticks,"cause":"connectivity","power":live,"encoder":sensing}));
             updated = Some(next);
         }
         for _ in 0..req.steps_per_ms {
-            state = d.step(state, dt, live, |torque| {
+            state = d.controlled(state, dt, control.output(live), locked, |torque| {
                 // SAFETY: fixed internal MJCF has exactly one control and one scalar joint.
                 // No caller XML or external state is loaded. Buffers are disjoint.
                 unsafe {
                     if mj_copyData(scratch.0, engine.model, engine.data).is_null() {
                         return Err(err("trial copy failed"));
                     }
+                    *(*scratch.0).eq_active = locked;
                     *(*scratch.0).ctrl = torque;
                     mj_step(engine.model, scratch.0);
                     let elapsed = (*scratch.0).time - (*engine.data).time;
@@ -192,20 +325,35 @@ fn run(mut req: Request) -> Result<Value, Error> {
             Drive::check_stroke(state, stroke)?;
             std::mem::swap(&mut engine.data, &mut scratch.0);
             ticks += 1;
+            if let Some(cause) = control.accept(state, dt) {
+                events.push(json!({"tick":ticks,"cause":cause,"control":control.report()}))
+            }
         }
         let mut row = d.observe(state, live)?;
+        row["control"] = control.report();
+        row["supply_connected"] = json!(live);
+        // SAFETY: one scalar joint in the accepted internal model.
+        row["constraint_n"] = json!(unsafe { *(*engine.data).qfrc_constraint });
         row["tick"] = json!(ticks);
         row["revision"] = json!(req.scene.revision);
         samples.insert((ms + 1).to_string(), row);
     }
     Ok(
-        json!({"engine":engine_version(),"initial_graph":graph,"updated_graph":updated,"mjcf":xml,"accepted_ticks":ticks,"samples":samples}),
+        json!({"engine":engine_version(),"events":events,"initial_graph":graph,"updated_graph":updated,"mjcf":xml,"accepted_ticks":ticks,"samples":samples}),
     )
 }
 
 pub fn cli() -> Result<(), Box<dyn std::error::Error>> {
     let mut input = String::new();
     std::io::stdin().read_to_string(&mut input)?;
-    println!("{}", run(serde_json::from_str(&input)?)?);
+    let value: Value = serde_json::from_str(&input)?;
+    if let Some(bench) = value.get("thermal_bench") {
+        if value.as_object().unwrap().len() != 1 {
+            return Err(err("unexpected thermal bench field").into());
+        }
+        println!("{}", serde_json::from_value::<Bench>(bench.clone())?.run()?);
+    } else {
+        println!("{}", run(serde_json::from_value(value)?)?);
+    }
     Ok(())
 }

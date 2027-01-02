@@ -1,5 +1,6 @@
 //! Full-duty permanent-magnet drive with a passive freewheel diode.
 //! SI throughout. Mechanical trial steps must all start at the same accepted state.
+pub mod protection;
 use crate::Error;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -21,6 +22,10 @@ pub struct Drive {
 #[derive(Default, Clone, Copy)]
 pub struct State {
     i: f64,
+    bus: f64,
+    duty: f64,
+    reaction: f64,
+    stop_work: f64,
     v: f64,
     h: f64,
     rise: f64,
@@ -55,27 +60,69 @@ impl Drive {
         old: State,
         dt: f64,
         live: bool,
+        trial: impl FnMut(f64) -> Result<(f64, f64), Error>,
+    ) -> Result<State, Error> {
+        self.controlled(
+            old,
+            dt,
+            (if live { 1. } else { 0. }, f64::INFINITY),
+            false,
+            trial,
+        )
+    }
+    /// Encoder output in metres after quantizing the shaft angle.
+    pub fn encoder(s: State, gear: f64) -> f64 {
+        let scale = gear * 4096. / std::f64::consts::TAU;
+        (s.h * scale).round() / scale
+    }
+    /// Solve a buck-fed motor with a local current clamp and optional shaft lock.
+    pub fn controlled(
+        self,
+        old: State,
+        dt: f64,
+        command: (f64, f64),
+        locked: bool,
         mut trial: impl FnMut(f64) -> Result<(f64, f64), Error>,
     ) -> Result<State, Error> {
+        let (mut duty, limit) = command;
+        if !(0.0..=1.).contains(&duty) || limit.is_nan() || limit <= 0. {
+            return Err(fail("invalid drive command"));
+        }
         let (n, armature) = self.transmission()?;
         if !(1e-6..=1e-4).contains(&dt) {
             return Err(fail("unsupported step"));
         }
-        let source = if live { 24. } else { 0. };
-        let rs = if live { self.resistance } else { 0. };
+
         let drag = if self.isothermal { 0. } else { 0.0004 };
         let mut guess = old;
         for _ in 0..12 {
             let w = n * (old.v + guess.v) / 2.;
             let temp = (old.rise + guess.rise) / 2.;
             let r = 0.4 * (1. + 0.00393 * temp);
+            duty = command.0;
+            let source = 24. * duty;
+            let rs = self.resistance * duty * duty;
             let di = dt * (source - 0.1 * w - (rs + r) * old.i) / (0.012 + dt * (rs + r) / 2.);
-            let i = if !live && old.i == 0. {
+            let mut i = if duty == 0. && old.i == 0. {
                 0.
             } else {
                 (old.i + di).max(0.)
             };
+            if i > limit && duty > 0. {
+                // Invert the averaged buck voltage at the requested endpoint.
+                let m = (old.i + limit) / 2.;
+                let need = 0.012 * (limit - old.i) / dt + r * m + 0.1 * w;
+                if need <= 0. {
+                    duty = 0.;
+                    i = (old.i + dt * (-0.1 * w - r * old.i) / (0.012 + dt * r / 2.)).max(0.);
+                } else {
+                    duty =
+                        2. * need / (24. + (576. - 4. * self.resistance * m * need).max(0.).sqrt());
+                    i = limit;
+                }
+            }
             let mid = (old.i + i) / 2.;
+            let bus = duty * mid;
             let torque = 0.1 * mid - drag * w;
             let (h, v) = trial(torque)?;
             let heat = r * mid * mid;
@@ -91,7 +138,12 @@ impl Drive {
                 continue;
             }
             let acceleration = (v - old.v) / dt;
-            let tension = torque * n - armature * acceleration;
+            let reaction = if locked {
+                (armature + self.mass) * acceleration + self.mass * 9.81 - torque * n
+            } else {
+                0.
+            };
+            let tension = torque * n + reaction - armature * acceleration;
             if (tension - self.mass * (9.81 + acceleration)).abs() > 0.1 {
                 return Err(fail("force balance mismatch"));
             }
@@ -99,10 +151,11 @@ impl Drive {
                 return Err(fail("taut reduction lost tension"));
             }
             let shaft = old.shaft + torque * n * (h - old.h);
-            let work = old.work + dt * source * mid;
-            let losses = old.losses + dt * (rs * mid * mid + cooling + drag * w * w);
+            let work = old.work + dt * 24. * bus;
+            let losses = old.losses + dt * (self.resistance * bus * bus + cooling + drag * w * w);
             let mechanical_store = self.mass * 9.81 * h + (armature + self.mass) * v * v / 2.;
-            let mechanical = shaft - mechanical_store;
+            let stop_work = old.stop_work + reaction * (h - old.h);
+            let mechanical = shaft + stop_work - mechanical_store;
             let electrical = work - losses - 100. * rise - 0.006 * i * i - shaft;
             let budget = 0.001_f64.max(0.01 * work.abs());
             if ![tension, mechanical, electrical, work, losses]
@@ -116,6 +169,10 @@ impl Drive {
             }
             return Ok(State {
                 i,
+                bus,
+                duty,
+                reaction,
+                stop_work,
                 v,
                 h,
                 rise,
@@ -140,11 +197,11 @@ impl Drive {
     /// Signed measurements from the accepted endpoints, with an independent energy ledger.
     pub fn observe(self, s: State, live: bool) -> Result<Value, Error> {
         let (n, j) = self.transmission()?;
-        let supply = if live { s.i } else { 0. };
+        let supply = if live { s.duty * s.i } else { 0. };
         Ok(
             json!({"amps":s.i,"source_amps":supply,"volts":24.-self.resistance*supply,
             "velocity":s.v,"speed_rad_s":n*s.v,"height":s.h,"rise":s.rise,
-            "work":s.work,"losses":s.losses,"shaft_j":s.shaft,"tension_n":s.tension,
+            "work":s.work,"losses":s.losses-s.stop_work,"reaction_n":s.reaction,"stop_work_j":s.stop_work,"duty":s.duty,"mean_bus":s.bus,"shaft_j":s.shaft,"tension_n":s.tension,
             "stored":0.006*s.i*s.i+(j+self.mass)*s.v*s.v/2.+self.mass*9.81*s.h+100.*s.rise,
             "residual":s.residual,"electrical_error_j":s.electrical,"mechanical_error_j":s.mechanical}),
         )
