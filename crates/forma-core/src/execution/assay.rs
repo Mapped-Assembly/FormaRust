@@ -283,6 +283,7 @@ impl Analyzer {
         json!({"phase":self.phase,"stage":self.trace.len()-usize::from(!self.running()),"round":self.round,
             "lane":self.lane,"status":self.status,"verified":benches.len()-reservations.len(),
             "held":reservations.len(),"virtual":0,"reservations":reservations,
+            "claims":crate::factory::inventory::exclusive_claims(&self.plan.owner, reservations.iter().copied(), &[]),
             "benches":benches,"trace":self.trace,"bottles":self.bottles,"meters":self.meters,
             "method":self.plan.method,"mg_per_mm":self.plan.mg_per_mm})
     }

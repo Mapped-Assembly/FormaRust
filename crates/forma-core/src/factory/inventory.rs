@@ -108,6 +108,39 @@ struct Hold {
     tool: Option<String>,
 }
 
+/// A workcell owns complete inputs until its observer consumes or releases
+/// them. A journal hold can follow a split without transferring authority.
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Claim<'a> {
+    ExclusiveInput { owner: &'a str, lot: &'a str },
+    ExclusiveTool { owner: &'a str, lot: &'a str },
+    TransferableHold(&'a Hold),
+}
+
+pub(crate) fn exclusive_claims<'a>(
+    owner: &'a str,
+    inputs: impl IntoIterator<Item = &'a String>,
+    tools: &'a [String],
+) -> Value {
+    let mut claims = BTreeMap::new();
+    for lot in inputs {
+        claims.insert(lot, Claim::ExclusiveInput { owner, lot });
+    }
+    for lot in tools {
+        claims.insert(lot, Claim::ExclusiveTool { owner, lot });
+    }
+    json!(claims)
+}
+
+/// Older snapshots have only reservations. Always compare those original
+/// fields, and compare the entire claims map whenever present.
+pub(crate) fn match_legacy_claims(replay: &mut Value, saved: &Value) {
+    if saved.get("claims").is_none() {
+        replay.as_object_mut().unwrap().remove("claims");
+    }
+}
+
 // This flag is derived from the calling execution path, never a journal
 // field. Only a pinned solver sequence may reserve a load at a receiving
 // dock, and the normal store rule still applies before dispatch.
@@ -411,7 +444,12 @@ impl Inventory {
             .keys()
             .map(|k| (k, self.stock(k).expect("active stock")))
             .collect();
-        let mut state = json!({"account":m.account,"revision":self.receipts.len(),"lots":lots,"reservations":self.holds,
+        let claims: BTreeMap<_, _> = self
+            .holds
+            .iter()
+            .map(|(id, hold)| (id, Claim::TransferableHold(hold)))
+            .collect();
+        let mut state = json!({"claims":claims,"account":m.account,"revision":self.receipts.len(),"lots":lots,"reservations":self.holds,
                "receipts":self.receipts,"history":self.ledger.history()});
         if let Some(w) = &m.warehouse {
             state["warehouse"] = json!({"limits":w,"storage_slots":m.capacity,
@@ -550,11 +588,71 @@ impl Live {
         }
         let saved = serde_json::to_string(&journal).unwrap();
         let rebuilt = transact(&saved, r#""inspect""#, None, Origin::Virtual)?;
-        if rebuilt["state"] != *state {
+        let mut replay = rebuilt["state"].clone();
+        match_legacy_claims(&mut replay, state);
+        if replay != *state {
             return Err(failure("REPLAY", "inventory"));
         }
         self.saved = saved;
         self.state = rebuilt["state"].clone();
         Ok(())
     }
+}
+
+#[test]
+fn split_retargets_only_the_lot_and_never_transfers_authority() {
+    let manifest = serde_json::from_str(include_str!(
+        "../../../../fixtures/factory/inventory/contention.json"
+    ))
+    .unwrap();
+    let fresh = || Live::bind(&manifest, |_| true).unwrap();
+    let mut live = fresh();
+    let amount = |quantity| json!({"material":"steel","unit":"mg","quantity":quantity});
+    let command = |owner: &str, operation: &str, rev: u64, action: Value| {
+        json!({"apply":{
+            "owner":owner,"operation":operation,"expected_revision":rev,"tick":1,"action":action
+        }})
+        .to_string()
+    };
+    for (rev, owner, qty) in [(0, "east", 600), (1, "west", 400)] {
+        live.request(
+            &command(
+                owner,
+                owner,
+                rev,
+                json!({"kind":"reserve","lot":"blank","amount":amount(qty)}),
+            ),
+            1,
+        )
+        .unwrap();
+    }
+    assert_eq!(live.state["claims"]["west"]["lot"], "blank");
+    live.request(&command("east","cut",2,json!({"kind":"commit","reservation":"east","used":amount(600),"product":"plate","remainder":"tail"})),1).unwrap();
+    let before = live.state.clone();
+    assert_eq!(
+        before["claims"],
+        json!({"west":{"kind":"transferable_hold","lot":"tail","owner":"west","amount":amount(400),"tool":null}})
+    );
+    let release = json!({"kind":"release","reservation":"west"});
+    assert_eq!(
+        live.request(&command("east", "steal", 3, release.clone()), 1)
+            .unwrap_err()
+            .code,
+        "OWNER"
+    );
+    assert_eq!(live.state, before);
+    for field in ["owner", "lot", "amount", "kind"] {
+        let mut forged = before.clone();
+        forged["claims"]["west"][field] = json!("other");
+        assert_eq!(fresh().restore(&forged, 1).unwrap_err().code, "REPLAY");
+    }
+    let mut old = before.clone();
+    old.as_object_mut().unwrap().remove("claims");
+    let mut resumed = fresh();
+    resumed.restore(&old, 1).unwrap();
+    assert_eq!(resumed.state, before);
+    resumed
+        .request(&command("west", "cancel", 3, release), 1)
+        .unwrap();
+    assert_eq!(resumed.state["claims"], json!({}));
 }

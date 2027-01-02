@@ -266,6 +266,7 @@ impl Assembly {
             "stage_count":p.steps.len(),"trace":self.trace,"measurements":self.measurements,
             "joints":self.joints,"seats":self.seats,"kit":p.kit,"product":p.product,
             "verified":lineage.len(),"held":reservations.len(),"virtual":0,"reservations":reservations,
+            "claims":crate::factory::inventory::exclusive_claims(&p.owner, reservations.iter().copied(), &[]),
             "lineage":lineage,"lifecycle":self.ledger.history()})
     }
 

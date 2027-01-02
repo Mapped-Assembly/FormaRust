@@ -22,7 +22,7 @@ fn recipe() -> Recipe {
 
 // Rebuild each observed inventory from its wire evidence, including failures.
 fn check(ledger: &Ledger) -> Value {
-    let s = ledger.snapshot();
+    let s = ledger.snapshot("loom");
     let replay =
         Lifecycle::replay(serde_json::from_value(s["lifecycle"].clone()).unwrap()).unwrap();
     assert_eq!(replay, ledger.life);
@@ -60,6 +60,10 @@ fn measured_conversion_preserves_nested_manifest_and_leaves_waste_onsite() {
     assert_eq!(check(&l)["active"]["roll"], json!({"inside":"carton"}));
     l.load(4).unwrap();
     assert_eq!(check(&l)["reservations"], json!(["base"]));
+    assert_eq!(
+        check(&l)["claims"],
+        json!({"base":{"owner":"loom","lot":"base","kind":"exclusive_input"}})
+    );
     l.ship(5).unwrap();
     let s = check(&l);
     assert_eq!(
@@ -67,13 +71,14 @@ fn measured_conversion_preserves_nested_manifest_and_leaves_waste_onsite() {
         json!(["base", "card", "carton", "foil", "roll", "tag", "thread", "tube", "web", "work"])
     );
     assert_eq!(s["reservations"], json!([]));
+    assert_eq!(s["claims"], json!({}));
     assert_eq!(
         s["active"],
         json!({"balance":{"at":"plant"},"edge":{"at":"plant"},
         "end":{"at":"plant"},"spool":{"at":"plant"}})
     );
     assert!(l.ship(6).is_err());
-    assert_eq!(l.snapshot(), s);
+    assert_eq!(l.snapshot("loom"), s);
 }
 
 #[test]
@@ -127,7 +132,7 @@ fn failed_short_and_overdrawn_passes_only_scrap_consumed_yarn() {
         );
         assert!(l.wrap(2, 2000., 2000., Verdict::new(true, true)).is_err());
         assert!(l.cut(2, 5000., 392., Verdict::new(true, true)).is_err());
-        assert_eq!(s, l.snapshot());
+        assert_eq!(s, l.snapshot("loom"));
     }
 }
 
@@ -167,28 +172,28 @@ fn unqualified_wrap_preserves_partial_work_and_unused_packaging() {
         assert_eq!(active.contains_key("web"), applied == 0.);
         assert_eq!(active.contains_key("tube"), applied == 0.);
         assert!(l.pack(3).is_err());
-        assert_eq!(s, l.snapshot());
+        assert_eq!(s, l.snapshot("loom"));
     }
 }
 
 #[test]
 fn reject_invalid_inputs_without_advancing_inventory() {
     let mut l = Ledger::new(recipe()).unwrap();
-    let initial = l.snapshot();
+    let initial = l.snapshot("loom");
     assert!(l.cut(0, 5000., 392., Verdict::new(true, true)).is_err());
     assert!(l.cut(1, f64::NAN, 392., Verdict::new(true, true)).is_err());
     assert!(l.cut(1, 5000., -1., Verdict::new(true, true)).is_err());
     assert!(l.ship(1).is_err());
-    assert_eq!(l.snapshot(), initial);
+    assert_eq!(l.snapshot("loom"), initial);
     assert!(l
         .cut(1, 5000., 392., Verdict::new(true, true))
         .unwrap()
         .verified());
-    let cut = l.snapshot();
+    let cut = l.snapshot("loom");
     assert!(l.wrap(1, 2000., 2000., Verdict::new(true, true)).is_err());
     assert!(l.wrap(2, 2000., 2001., Verdict::new(true, true)).is_err());
     assert!(l.pack(2).is_err());
-    assert_eq!(l.snapshot(), cut);
+    assert_eq!(l.snapshot("loom"), cut);
     assert!(l
         .wrap(2, 2000., 1950., Verdict::new(true, true))
         .unwrap()

@@ -343,7 +343,7 @@ impl Process {
     pub(super) fn snapshot(&self) -> Value {
         json!({"stage":self.stage,"phase":self.steps[self.stage].phase,"stage_count":self.steps.len(),
             "retry":self.retry,"status":self.status,"trace":self.trace,
-            "measurements":self.measurements,"ledger":self.ledger.snapshot()})
+            "measurements":self.measurements,"ledger":self.ledger.snapshot(&self.owner)})
     }
     pub(super) fn sample(
         &mut self,

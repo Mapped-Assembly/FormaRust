@@ -45,6 +45,7 @@ impl Controller {
 /// Compare old archives at their original schema only when the entire
 /// journal predates both fields. Never trust imported evidence or mix formats.
 pub(super) fn match_legacy(replay: &mut Value, saved: &Value) {
+    crate::factory::inventory::match_legacy_claims(replay, saved);
     if saved["receipts"].as_array().is_some_and(|rows| {
         rows.iter()
             .all(|r| r.get("engine").is_none() && r.get("evidence").is_none())
