@@ -1,6 +1,6 @@
 //! Back along the measured delivery path and park at the original loading dock.
 //! The same passive chassis is controlled through its wheel and steering drives.
-use super::{body, fail, tick, Dwell, Error, Feedback, Map, Spec, Vehicle, DWELL_MS};
+use super::{body, fail, measured_tick, Dwell, Error, Feedback, Map, Spec, Vehicle, DWELL_MS};
 use serde_json::{json, Value};
 
 #[derive(Clone, Default)]
@@ -46,7 +46,7 @@ impl Reverse {
             .delivery
             .as_ref()
             .ok_or_else(|| fail("Missing return route"))?;
-        let t = tick(f.time_s);
+        let t = measured_tick(f.time_s, 0);
         let distance = v.y - home.1;
         let reversed = *self.start_y.get_or_insert(v.y) - v.y;
         let yaw_deg = v.yaw.to_degrees();

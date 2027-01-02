@@ -90,6 +90,13 @@ def exercise(service: Path, folder: Path, jam: int | None) -> None:
         if jam is None:
             assert response["status"] == "dispatched" and not ledger["active"]
             assert outgoing == incoming and len(events) == 20
+            # The generated solver uses a 2 ms grid. Derive the local tick
+            # independently from the continuous clock across lot boundaries.
+            duration = response["end_s"] - response["start_s"]
+            steps = round(duration / 0.002)
+            assert abs(duration - steps * 0.002) < 1e-9
+            assert all(e["tick"] == 0 for e in events if e["action"]["kind"] == "receive")
+            assert all(e["tick"] == steps * 2 for e in events if e["action"]["kind"] == "dispatch")
             assert all(
                 abs(value) <= 0.25
                 for value in response["boundary"]["positions"].values()

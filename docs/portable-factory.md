@@ -84,6 +84,13 @@ reserves the machine and carton, and uses zero duration with evidence
 `mujoco`. Only the machine execution path can complete it. The virtual
 factory entry point rejects this binding. One tick represents one millisecond.
 
+Measured events use the first millisecond tick at or after the observation.
+The conversion tolerates up to `1e-7` ms of solver noise above an integer.
+A manifest can open at tick zero. Transfer completions and stream dispatches
+start at tick one. Each streamed lot uses its own elapsed time through the
+return home, while the solver clock continues across lots. Independent virtual
+jobs advance only through fully elapsed milliseconds during a live run.
+
 The final action checks the actuator and the free carton's travel, position
 on all three axes, linear speed and angular speed through a settling interval.
 Try the missed-carton case. The pusher reaches its target while the carton

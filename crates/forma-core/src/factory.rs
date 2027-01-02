@@ -61,6 +61,15 @@ struct Run {
     inputs: Vec<Input>,
 }
 
+// Allow solver accumulation noise at integral millisecond boundaries.
+const CLOCK_EPSILON_MS: f64 = 1e-7;
+
+/// Timestamp an observation at the first factory tick covering it. Opening
+/// clocks may read zero, while a physical completion must follow admission.
+pub(crate) fn measured_tick(seconds: f64, minimum: u32) -> u32 {
+    ((seconds * 1000. - CLOCK_EPSILON_MS).ceil() as u32).max(minimum)
+}
+
 fn failure(code: &str, path: &str) -> Error {
     Error::new(code, path, "Invalid factory request")
 }
@@ -311,7 +320,7 @@ impl Transfer {
             {
                 return Err(failure("RECEIPT", id));
             }
-            *gate = Some((time * 1000. - 1e-7).ceil().max(1.) as u32);
+            *gate = Some(measured_tick(time, 1));
             last = time;
         }
         Ok(gates)
@@ -319,7 +328,7 @@ impl Transfer {
 
     pub(crate) fn snapshot(&self, status: &str, elapsed: f64, receipts: &[Value]) -> Value {
         // Factory time is integer milliseconds. Never backdate an accepted measurement.
-        let tick = (elapsed * 1000.0 - 1e-7).ceil().max(1.0) as u32;
+        let tick = measured_tick(elapsed, 1);
         let accepted = status == "completed"
             && receipts
                 .last()
@@ -332,7 +341,8 @@ impl Transfer {
             // measurement even when the solver clock is between milliseconds.
             tick
         } else {
-            (elapsed * 1000.0 + 1e-7).floor() as u32
+            // Independent virtual jobs can use only fully elapsed milliseconds.
+            (elapsed * 1000.0 + CLOCK_EPSILON_MS).floor() as u32
         };
         let ends = if self.pipeline.is_some() || !self.parallel.is_empty() {
             match self.receipt_gates(elapsed, receipts, false) {
