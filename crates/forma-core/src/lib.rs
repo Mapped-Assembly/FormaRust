@@ -2,6 +2,7 @@
 #![warn(missing_docs)]
 mod animation;
 pub mod archive;
+pub mod assembly_graph;
 pub mod capabilities;
 pub mod dependencies;
 pub mod eco;

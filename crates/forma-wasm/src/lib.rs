@@ -1076,3 +1076,12 @@ pub fn inventory(saved: &str, input: &str) -> String {
 pub fn schedule(saved: &str, input: &str) -> String {
     forma_core::factory::schedule::run(saved, input).to_string()
 }
+
+/// Compile the same pinned assembly graph as the native Rust host.
+#[wasm_bindgen(js_name = compileAssembly)]
+pub fn compile_assembly(scene: &str, study: &str) -> Result<String, JsValue> {
+    let scene = forma_core::Scene::from_json(scene).map_err(core_error)?;
+    forma_core::assembly_graph::compile(&scene, study)
+        .map(|graph| graph.to_string())
+        .map_err(core_error)
+}

@@ -1,0 +1,1240 @@
+{
+  "scene": {
+    "schema_version": "0.1.0",
+    "id": "winch",
+    "revision": 1,
+    "coordinates": {
+      "units": "m",
+      "up_axis": "Y",
+      "handedness": "right"
+    },
+    "room_width_depth_height_m": [
+      10,
+      10,
+      10
+    ],
+    "assets": [
+      {
+        "id": "battery",
+        "source_digest": "battery-box-v1",
+        "dimensions_xyz_m": [
+          0.1,
+          0.1,
+          0.1
+        ]
+      },
+      {
+        "id": "fuse",
+        "source_digest": "fuse-box-v1",
+        "dimensions_xyz_m": [
+          0.1,
+          0.1,
+          0.1
+        ]
+      },
+      {
+        "id": "plug",
+        "source_digest": "plug-box-v1",
+        "dimensions_xyz_m": [
+          0.1,
+          0.1,
+          0.1
+        ]
+      },
+      {
+        "id": "drive",
+        "source_digest": "drive-box-v1",
+        "dimensions_xyz_m": [
+          0.1,
+          0.1,
+          0.1
+        ]
+      },
+      {
+        "id": "motor",
+        "source_digest": "motor-box-v1",
+        "dimensions_xyz_m": [
+          0.1,
+          0.1,
+          0.1
+        ]
+      },
+      {
+        "id": "gear",
+        "source_digest": "gear-box-v1",
+        "dimensions_xyz_m": [
+          0.1,
+          0.1,
+          0.1
+        ]
+      },
+      {
+        "id": "drum",
+        "source_digest": "drum-box-v1",
+        "dimensions_xyz_m": [
+          0.1,
+          0.1,
+          0.1
+        ]
+      },
+      {
+        "id": "load",
+        "source_digest": "load-box-v1",
+        "dimensions_xyz_m": [
+          0.1,
+          0.1,
+          0.1
+        ]
+      },
+      {
+        "id": "sink",
+        "source_digest": "sink-box-v1",
+        "dimensions_xyz_m": [
+          0.1,
+          0.1,
+          0.1
+        ]
+      },
+      {
+        "id": "encoder",
+        "source_digest": "encoder-box-v1",
+        "dimensions_xyz_m": [
+          0.1,
+          0.1,
+          0.1
+        ]
+      },
+      {
+        "id": "control",
+        "source_digest": "control-box-v1",
+        "dimensions_xyz_m": [
+          0.1,
+          0.1,
+          0.1
+        ]
+      },
+      {
+        "id": "aux",
+        "source_digest": "aux-box-v1",
+        "dimensions_xyz_m": [
+          0.1,
+          0.1,
+          0.1
+        ]
+      }
+    ],
+    "instances": [
+      {
+        "id": "battery",
+        "asset_id": "battery",
+        "name": "battery",
+        "visible": true,
+        "transform": {
+          "translation_m": [
+            -1,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "id": "fuse",
+        "asset_id": "fuse",
+        "name": "fuse",
+        "visible": true,
+        "transform": {
+          "translation_m": [
+            -0.6,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "id": "plug",
+        "asset_id": "plug",
+        "name": "plug",
+        "visible": true,
+        "transform": {
+          "translation_m": [
+            -0.5,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "id": "drive",
+        "asset_id": "drive",
+        "name": "drive",
+        "visible": true,
+        "transform": {
+          "translation_m": [
+            -0.25,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "id": "motor",
+        "asset_id": "motor",
+        "name": "motor",
+        "visible": true,
+        "transform": {
+          "translation_m": [
+            0,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "id": "gear",
+        "asset_id": "gear",
+        "name": "gear",
+        "visible": true,
+        "transform": {
+          "translation_m": [
+            0.1,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "id": "drum",
+        "asset_id": "drum",
+        "name": "drum",
+        "visible": true,
+        "transform": {
+          "translation_m": [
+            0.2,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "id": "load",
+        "asset_id": "load",
+        "name": "load",
+        "visible": true,
+        "transform": {
+          "translation_m": [
+            0.2,
+            -2.3,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "id": "sink",
+        "asset_id": "sink",
+        "name": "sink",
+        "visible": true,
+        "transform": {
+          "translation_m": [
+            0,
+            0.6,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "id": "encoder",
+        "asset_id": "encoder",
+        "name": "encoder",
+        "visible": true,
+        "transform": {
+          "translation_m": [
+            -0.1,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "id": "control",
+        "asset_id": "control",
+        "name": "control",
+        "visible": true,
+        "transform": {
+          "translation_m": [
+            -0.4,
+            0.6,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "id": "aux",
+        "asset_id": "aux",
+        "name": "aux",
+        "visible": true,
+        "transform": {
+          "translation_m": [
+            -0.8,
+            0.6,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    ],
+    "regions": []
+  },
+  "study": {
+    "schema_id": "forma.assembly/1",
+    "scene_id": "winch",
+    "revision": 1,
+    "length_unit": "mm",
+    "parts": [
+      {
+        "id": "battery",
+        "digest": "battery-box-v1",
+        "model": "battery_v1",
+        "ports": [
+          {
+            "id": "supply",
+            "domain": "positive",
+            "unit": "V",
+            "output": true,
+            "offset": [
+              0,
+              0,
+              50
+            ],
+            "limits": [
+              24,
+              40
+            ]
+          },
+          {
+            "id": "ground",
+            "domain": "return",
+            "unit": "V",
+            "output": false,
+            "offset": [
+              0,
+              0,
+              50
+            ],
+            "limits": [
+              24,
+              40
+            ]
+          }
+        ]
+      },
+      {
+        "id": "fuse",
+        "digest": "fuse-box-v1",
+        "model": "fuse_v1",
+        "ports": [
+          {
+            "id": "supply",
+            "domain": "positive",
+            "unit": "V",
+            "output": false,
+            "offset": [
+              0,
+              0,
+              50
+            ],
+            "limits": [
+              24,
+              40
+            ]
+          },
+          {
+            "id": "contact",
+            "domain": "positive",
+            "unit": "V",
+            "output": true,
+            "offset": [
+              50,
+              0,
+              0
+            ],
+            "limits": [
+              24,
+              40
+            ]
+          }
+        ]
+      },
+      {
+        "id": "plug",
+        "digest": "plug-box-v1",
+        "model": "plug_v1",
+        "ports": [
+          {
+            "id": "contact",
+            "domain": "positive",
+            "unit": "V",
+            "output": false,
+            "offset": [
+              -50,
+              0,
+              0
+            ],
+            "limits": [
+              24,
+              40
+            ]
+          },
+          {
+            "id": "input",
+            "domain": "positive",
+            "unit": "V",
+            "output": true,
+            "offset": [
+              0,
+              0,
+              50
+            ],
+            "limits": [
+              24,
+              40
+            ]
+          }
+        ]
+      },
+      {
+        "id": "drive",
+        "digest": "drive-box-v1",
+        "model": "drive_v1",
+        "ports": [
+          {
+            "id": "input",
+            "domain": "positive",
+            "unit": "V",
+            "output": false,
+            "offset": [
+              0,
+              0,
+              50
+            ],
+            "limits": [
+              24,
+              40
+            ]
+          },
+          {
+            "id": "ground",
+            "domain": "return",
+            "unit": "V",
+            "output": true,
+            "offset": [
+              0,
+              0,
+              50
+            ],
+            "limits": [
+              24,
+              40
+            ]
+          },
+          {
+            "id": "feed",
+            "domain": "positive",
+            "unit": "V",
+            "output": true,
+            "offset": [
+              0,
+              0,
+              50
+            ],
+            "limits": [
+              24,
+              40
+            ]
+          },
+          {
+            "id": "return",
+            "domain": "return",
+            "unit": "V",
+            "output": false,
+            "offset": [
+              0,
+              0,
+              50
+            ],
+            "limits": [
+              24,
+              40
+            ]
+          },
+          {
+            "id": "command",
+            "domain": "signal",
+            "unit": "1",
+            "output": false,
+            "offset": [
+              0,
+              0,
+              50
+            ],
+            "limits": [
+              5,
+              0.1
+            ]
+          }
+        ]
+      },
+      {
+        "id": "motor",
+        "digest": "motor-box-v1",
+        "model": "motor_v1",
+        "ports": [
+          {
+            "id": "feed",
+            "domain": "positive",
+            "unit": "V",
+            "output": false,
+            "offset": [
+              0,
+              0,
+              50
+            ],
+            "limits": [
+              24,
+              40
+            ]
+          },
+          {
+            "id": "return",
+            "domain": "return",
+            "unit": "V",
+            "output": true,
+            "offset": [
+              0,
+              0,
+              50
+            ],
+            "limits": [
+              24,
+              40
+            ]
+          },
+          {
+            "id": "rotor",
+            "domain": "shaft",
+            "unit": "rad/s",
+            "output": true,
+            "offset": [
+              50,
+              0,
+              0
+            ],
+            "axis": "X"
+          },
+          {
+            "id": "cooling",
+            "domain": "thermal",
+            "unit": "K",
+            "output": true,
+            "offset": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "id": "sense",
+            "domain": "shaft",
+            "unit": "rad/s",
+            "output": true,
+            "offset": [
+              -50,
+              0,
+              0
+            ],
+            "axis": "X"
+          }
+        ]
+      },
+      {
+        "id": "gear",
+        "digest": "gear-box-v1",
+        "model": "gear_v1",
+        "ports": [
+          {
+            "id": "rotor",
+            "domain": "shaft",
+            "unit": "rad/s",
+            "output": false,
+            "offset": [
+              -50,
+              0,
+              0
+            ],
+            "axis": "X"
+          },
+          {
+            "id": "reducer",
+            "domain": "shaft",
+            "unit": "rad/s",
+            "output": true,
+            "offset": [
+              50,
+              0,
+              0
+            ],
+            "axis": "X"
+          }
+        ]
+      },
+      {
+        "id": "drum",
+        "digest": "drum-box-v1",
+        "model": "drum_v1",
+        "ports": [
+          {
+            "id": "reducer",
+            "domain": "shaft",
+            "unit": "rad/s",
+            "output": false,
+            "offset": [
+              -50,
+              0,
+              0
+            ],
+            "axis": "X"
+          },
+          {
+            "id": "rope",
+            "domain": "linear",
+            "unit": "m/s",
+            "output": true,
+            "offset": [
+              0,
+              0,
+              0
+            ],
+            "axis": "Y"
+          }
+        ]
+      },
+      {
+        "id": "load",
+        "digest": "load-box-v1",
+        "model": "load_v1",
+        "ports": [
+          {
+            "id": "rope",
+            "domain": "linear",
+            "unit": "m/s",
+            "output": false,
+            "offset": [
+              0,
+              0,
+              0
+            ],
+            "axis": "Y"
+          }
+        ],
+        "travel": [
+          0,
+          2000,
+          0
+        ]
+      },
+      {
+        "id": "sink",
+        "digest": "sink-box-v1",
+        "model": "sink_v1",
+        "ports": [
+          {
+            "id": "cooling",
+            "domain": "thermal",
+            "unit": "K",
+            "output": false,
+            "offset": [
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      },
+      {
+        "id": "encoder",
+        "digest": "encoder-box-v1",
+        "model": "encoder_v1",
+        "ports": [
+          {
+            "id": "sense",
+            "domain": "shaft",
+            "unit": "rad/s",
+            "output": false,
+            "offset": [
+              50,
+              0,
+              0
+            ],
+            "axis": "X"
+          },
+          {
+            "id": "feedback",
+            "domain": "signal",
+            "unit": "1",
+            "output": true,
+            "offset": [
+              0,
+              0,
+              50
+            ],
+            "limits": [
+              5,
+              0.1
+            ]
+          },
+          {
+            "id": "sensor_supply",
+            "domain": "positive",
+            "unit": "V",
+            "output": false,
+            "offset": [
+              0,
+              0,
+              50
+            ],
+            "limits": [
+              5,
+              1
+            ]
+          },
+          {
+            "id": "sensor_return",
+            "domain": "return",
+            "unit": "V",
+            "output": true,
+            "offset": [
+              0,
+              0,
+              50
+            ],
+            "limits": [
+              5,
+              1
+            ]
+          }
+        ]
+      },
+      {
+        "id": "control",
+        "digest": "control-box-v1",
+        "model": "control_v1",
+        "ports": [
+          {
+            "id": "feedback",
+            "domain": "signal",
+            "unit": "1",
+            "output": false,
+            "offset": [
+              0,
+              0,
+              50
+            ],
+            "limits": [
+              5,
+              0.1
+            ]
+          },
+          {
+            "id": "command",
+            "domain": "signal",
+            "unit": "1",
+            "output": true,
+            "offset": [
+              0,
+              0,
+              50
+            ],
+            "limits": [
+              5,
+              0.1
+            ]
+          },
+          {
+            "id": "logic_supply",
+            "domain": "positive",
+            "unit": "V",
+            "output": false,
+            "offset": [
+              0,
+              0,
+              50
+            ],
+            "limits": [
+              5,
+              1
+            ]
+          },
+          {
+            "id": "logic_return",
+            "domain": "return",
+            "unit": "V",
+            "output": true,
+            "offset": [
+              0,
+              0,
+              50
+            ],
+            "limits": [
+              5,
+              1
+            ]
+          }
+        ]
+      },
+      {
+        "id": "aux",
+        "digest": "aux-box-v1",
+        "model": "aux_v1",
+        "ports": [
+          {
+            "id": "sensor_supply",
+            "domain": "positive",
+            "unit": "V",
+            "output": true,
+            "offset": [
+              0,
+              0,
+              50
+            ],
+            "limits": [
+              5,
+              1
+            ]
+          },
+          {
+            "id": "sensor_return",
+            "domain": "return",
+            "unit": "V",
+            "output": false,
+            "offset": [
+              0,
+              0,
+              50
+            ],
+            "limits": [
+              5,
+              1
+            ]
+          },
+          {
+            "id": "logic_supply",
+            "domain": "positive",
+            "unit": "V",
+            "output": true,
+            "offset": [
+              0,
+              0,
+              50
+            ],
+            "limits": [
+              5,
+              1
+            ]
+          },
+          {
+            "id": "logic_return",
+            "domain": "return",
+            "unit": "V",
+            "output": false,
+            "offset": [
+              0,
+              0,
+              50
+            ],
+            "limits": [
+              5,
+              1
+            ]
+          }
+        ]
+      }
+    ],
+    "links": [
+      {
+        "id": "supply",
+        "from": "battery.supply",
+        "to": "fuse.supply",
+        "wire": {
+          "length": 1800,
+          "radius": 1,
+          "slack": 20,
+          "limits": [
+            24,
+            40
+          ],
+          "via": [
+            [
+              -1000,
+              0,
+              150
+            ],
+            [
+              -600,
+              0,
+              150
+            ]
+          ]
+        }
+      },
+      {
+        "id": "contact",
+        "from": "fuse.contact",
+        "to": "plug.contact",
+        "plug": true
+      },
+      {
+        "id": "input",
+        "from": "plug.input",
+        "to": "drive.input",
+        "wire": {
+          "length": 1800,
+          "radius": 1,
+          "slack": 20,
+          "limits": [
+            24,
+            40
+          ],
+          "via": [
+            [
+              -500,
+              0,
+              150
+            ],
+            [
+              -250,
+              0,
+              150
+            ]
+          ]
+        }
+      },
+      {
+        "id": "ground",
+        "from": "drive.ground",
+        "to": "battery.ground",
+        "wire": {
+          "length": 1800,
+          "radius": 1,
+          "slack": 20,
+          "limits": [
+            24,
+            40
+          ],
+          "via": [
+            [
+              -250,
+              0,
+              150
+            ],
+            [
+              -1000,
+              0,
+              150
+            ]
+          ]
+        }
+      },
+      {
+        "id": "feed",
+        "from": "drive.feed",
+        "to": "motor.feed",
+        "wire": {
+          "length": 1800,
+          "radius": 1,
+          "slack": 20,
+          "limits": [
+            24,
+            40
+          ],
+          "via": [
+            [
+              -250,
+              0,
+              150
+            ],
+            [
+              0,
+              0,
+              150
+            ]
+          ]
+        }
+      },
+      {
+        "id": "return",
+        "from": "motor.return",
+        "to": "drive.return",
+        "wire": {
+          "length": 1800,
+          "radius": 1,
+          "slack": 20,
+          "limits": [
+            24,
+            40
+          ],
+          "via": [
+            [
+              0,
+              0,
+              150
+            ],
+            [
+              -250,
+              0,
+              150
+            ]
+          ]
+        }
+      },
+      {
+        "id": "rotor",
+        "from": "motor.rotor",
+        "to": "gear.rotor"
+      },
+      {
+        "id": "reducer",
+        "from": "gear.reducer",
+        "to": "drum.reducer"
+      },
+      {
+        "id": "rope",
+        "from": "drum.rope",
+        "to": "load.rope"
+      },
+      {
+        "id": "cooling",
+        "from": "motor.cooling",
+        "to": "sink.cooling"
+      },
+      {
+        "id": "sense",
+        "from": "motor.sense",
+        "to": "encoder.sense"
+      },
+      {
+        "id": "feedback",
+        "from": "encoder.feedback",
+        "to": "control.feedback",
+        "wire": {
+          "length": 1800,
+          "radius": 1,
+          "slack": 20,
+          "limits": [
+            5,
+            0.1
+          ],
+          "via": [
+            [
+              -100,
+              0,
+              150
+            ],
+            [
+              -400,
+              600,
+              150
+            ]
+          ]
+        }
+      },
+      {
+        "id": "command",
+        "from": "control.command",
+        "to": "drive.command",
+        "wire": {
+          "length": 1800,
+          "radius": 1,
+          "slack": 20,
+          "limits": [
+            5,
+            0.1
+          ],
+          "via": [
+            [
+              -400,
+              600,
+              150
+            ],
+            [
+              -250,
+              0,
+              150
+            ]
+          ]
+        }
+      },
+      {
+        "id": "sensor_supply",
+        "from": "aux.sensor_supply",
+        "to": "encoder.sensor_supply",
+        "wire": {
+          "length": 1800,
+          "radius": 1,
+          "slack": 20,
+          "limits": [
+            5,
+            1
+          ],
+          "via": [
+            [
+              -800,
+              600,
+              150
+            ],
+            [
+              -100,
+              0,
+              150
+            ]
+          ]
+        }
+      },
+      {
+        "id": "sensor_return",
+        "from": "encoder.sensor_return",
+        "to": "aux.sensor_return",
+        "wire": {
+          "length": 1800,
+          "radius": 1,
+          "slack": 20,
+          "limits": [
+            5,
+            1
+          ],
+          "via": [
+            [
+              -100,
+              0,
+              150
+            ],
+            [
+              -800,
+              600,
+              150
+            ]
+          ]
+        }
+      },
+      {
+        "id": "logic_supply",
+        "from": "aux.logic_supply",
+        "to": "control.logic_supply",
+        "wire": {
+          "length": 1800,
+          "radius": 1,
+          "slack": 20,
+          "limits": [
+            5,
+            1
+          ],
+          "via": [
+            [
+              -800,
+              600,
+              150
+            ],
+            [
+              -400,
+              600,
+              150
+            ]
+          ]
+        }
+      },
+      {
+        "id": "logic_return",
+        "from": "control.logic_return",
+        "to": "aux.logic_return",
+        "wire": {
+          "length": 1800,
+          "radius": 1,
+          "slack": 20,
+          "limits": [
+            5,
+            1
+          ],
+          "via": [
+            [
+              -400,
+              600,
+              150
+            ],
+            [
+              -800,
+              600,
+              150
+            ]
+          ]
+        }
+      }
+    ]
+  }
+}
