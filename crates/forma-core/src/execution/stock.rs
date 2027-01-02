@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 pub(super) struct Stock {
     stations: BTreeMap<String, Map>,
     ledger: Ledger,
+    completion_ticks: Vec<u64>,
     pub(super) pending: Option<Ledger>,
 }
 
@@ -75,6 +76,7 @@ impl Stock {
         Ok(Some(Self {
             stations,
             ledger: Ledger::new(initial)?,
+            completion_ticks: Vec::new(),
             pending: None,
         }))
     }
@@ -120,16 +122,42 @@ impl Stock {
         Ok(Some(candidate))
     }
 
-    pub(super) fn finish(&mut self, completed: bool) {
+    pub(super) fn finish(&mut self, completed: bool, tick: u64) {
         if let Some(next) = self.pending.take() {
             if completed {
+                self.completion_ticks.push(tick);
                 self.ledger = next;
             }
         }
     }
 
     pub(super) fn snapshot(&self) -> Value {
-        serde_json::json!({"active":self.ledger.active(),"history":self.ledger.history()})
+        // History retains the original request tick for lifecycle replay.
+        // Only successful pulls append an event and its matching completion.
+        let history = self.ledger.history();
+        let timings: Vec<_> = history
+            .events
+            .iter()
+            .zip(&self.completion_ticks)
+            .map(|(event, completion)| {
+                serde_json::json!({
+                    "operation": event.operation,
+                    "request_tick": event.tick,
+                    "completion_tick": completion,
+                })
+            })
+            .collect();
+        serde_json::json!({"active":self.ledger.active(),"history":history,"timings":timings})
+    }
+
+    pub(super) fn matches_checkpoint(&self, saved: &Value) -> bool {
+        let mut replay = self.snapshot();
+        // Older cursors lack the whole timing table. Keep the reconstructed
+        // ticks for subsequent saves and compare every original field.
+        if saved.get("timings").is_none() {
+            replay.as_object_mut().unwrap().remove("timings");
+        }
+        replay == *saved
     }
 }
 
@@ -155,6 +183,7 @@ mod tests {
                 },
             }])
             .unwrap(),
+            completion_ticks: Vec::new(),
             pending: None,
         };
         let mut request = ActionRequest {
@@ -166,16 +195,37 @@ mod tests {
         };
         let opening = stock.snapshot();
         stock.pending = stock.stage(&request, &station, 0).unwrap();
-        stock.finish(false);
+        stock.finish(false, 1);
         assert_eq!(stock.snapshot(), opening);
         request.request_id = "committed".into();
         stock.pending = stock.stage(&request, &station, 1).unwrap();
-        stock.finish(true);
+        assert_eq!(stock.snapshot(), opening);
+        stock.finish(true, 9);
         let spent = stock.snapshot();
         assert_eq!(spent["history"]["events"][0]["operation"], "committed");
+        assert_eq!(spent["history"]["events"][0]["tick"], 1);
+        assert_eq!(
+            spent["timings"],
+            serde_json::json!([{
+                "operation": "committed", "request_tick": 1, "completion_tick": 9
+            }])
+        );
+        assert!(stock.matches_checkpoint(&spent));
+        for key in ["completion_tick", "request_tick"] {
+            let mut changed = spent.clone();
+            changed["timings"][0][key] = 5.into();
+            assert!(!stock.matches_checkpoint(&changed));
+        }
+        let mut old = spent.clone();
+        old["timings"] = Value::Null;
+        assert!(!stock.matches_checkpoint(&old));
+        old.as_object_mut().unwrap().remove("timings");
+        assert!(stock.matches_checkpoint(&old));
+        old["history"]["events"][0]["tick"] = 9.into();
+        assert!(!stock.matches_checkpoint(&old));
         stock.ledger = Ledger::replay(stock.ledger.history().clone()).unwrap();
         request.request_id = "fresh".into();
-        let error = stock.stage(&request, &station, 2).unwrap_err();
+        let error = stock.stage(&request, &station, 10).unwrap_err();
         assert_eq!(error.code, "LOCATION");
         assert_eq!(error.path, "blank");
         assert_eq!(stock.snapshot(), spent);

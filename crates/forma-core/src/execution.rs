@@ -1398,7 +1398,7 @@ impl Execution {
         if let Some(session) = self.interactive.as_mut() {
             if let Some(id) = session.active.take() {
                 if let Some(stock) = &mut session.stock {
-                    stock.finish(status == "completed");
+                    stock.finish(status == "completed", self.integrated_steps);
                 }
                 if let Some((request, receipt)) = session.requests.get_mut(&id) {
                     let accepted_target = receipt.get("target").cloned();
