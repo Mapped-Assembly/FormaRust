@@ -185,6 +185,32 @@ def native(service: Path, kit: Path, project: Path, out: Path) -> Json:
     return result
 
 
+def verify_claims(inventory: Json, owner: str) -> None:
+    """Compare claims against reservations, the selected instance and the current ticket."""
+    if "routing" in inventory or "reservations" in inventory:
+        stock = inventory["routing"]["stock"] if "routing" in inventory else inventory
+        assert stock["claims"] == {
+            key: {**hold, "kind": "transferable_hold"}
+            for key, hold in stock["reservations"].items()
+        }
+        return
+    if "production" in inventory:
+        state = inventory["production"]
+        ticket = state["reservation"] or {}
+        inputs, tools = ticket.get("inputs", []), ticket.get("tools", [])
+    else:
+        (state,) = inventory.values()
+        if "process" in inventory:
+            state = state["ledger"]
+        inputs, tools = state["reservations"], []
+    assert len(inputs) + len(tools) == len(state["claims"])
+    assert state["claims"] == {
+        lot: {"kind": kind, "owner": owner, "lot": lot}
+        for kind, lots in (("exclusive_input", inputs), ("exclusive_tool", tools))
+        for lot in lots
+    }
+
+
 def batch_evidence(project: Path, variant: str, start: Json, end: Json, result: Json) -> Json:
     """Check each physical load against its authored goal, receipts and final stock."""
     plan = json.loads((project / "configuration.json").read_bytes())["live_batch"]
@@ -532,6 +558,9 @@ def trial(
         == ("timed_out" if blocked else "completed")
     )
     transfer = spec["acceptance"] == "confirmed_transfer"
+    if automatic or transfer:
+        for checkpoint in (start, end):
+            verify_claims(checkpoint["inventory"], spec["instance"])
     if not automatic:
         assert len(end["moves"]) == 1
     counts = {}

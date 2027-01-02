@@ -397,7 +397,7 @@ impl Ledger {
         Ok(())
     }
 
-    pub(super) fn snapshot(&self) -> Value {
+    pub(super) fn snapshot(&self, owner: &str) -> Value {
         let r = &self.recipe;
         let roots = self.life.active();
         // Reserve the surviving work and unopened inputs. Offcuts and fresh
@@ -425,6 +425,7 @@ impl Ledger {
         };
         json!({
             "lifecycle":self.life.history(), "active":roots, "reservations":reservations,
+            "claims":crate::factory::inventory::exclusive_claims(owner, reservations.iter().copied(), &[]),
             "lineage":self.life.lineage(&r.pallet.entity.id).expect("validated pallet"),
             "feed_mm":self.feed,"width_mm":self.width,
             "yarn_mg":self.consumed,"cloth_mg":self.cloth,"trim_mg":trim,

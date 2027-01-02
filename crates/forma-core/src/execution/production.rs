@@ -181,10 +181,14 @@ impl Production {
             Observer::Machining(_) => "machining",
         };
         let reservation=pending.map(|t|json!({"operation":t.operation,"machine":t.machine,"inputs":t.inputs,"tools":t.tools,"output":t.output}));
+        let claims = pending.map_or_else(
+            || json!({}),
+            |t| crate::factory::inventory::exclusive_claims(&self.owner, &t.inputs, &t.tools),
+        );
         let active = pending.or_else(|| self.book.receipts.last()).unwrap();
         json!({"kind":kind,"status":self.status,"stage":self.stage,"phase":self.steps[self.stage].phase,
             "operation":active.operation,"verified":verified,"held":self.tickets.len()-verified,"virtual":0,
-            "reservation":reservation,"stock":self.book.stock(),"lots":self.book.lots,
+            "reservation":reservation,"claims":claims,"stock":self.book.stock(),"lots":self.book.lots,
             "receipts":self.book.receipts,"scrap":self.book.scrap,"trace":self.trace})
     }
 

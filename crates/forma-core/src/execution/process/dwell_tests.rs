@@ -218,3 +218,27 @@ fn missing_gate_is_unknown_even_with_explicit_zero() {
         assert!(p.trace.is_empty());
     }
 }
+
+#[test]
+fn mill_claims_are_exclusive_and_replayed_from_the_pinned_owner() {
+    let run = open(&inputs());
+    let sequence = run.interactive.unwrap().sequence.unwrap();
+    let mut state = sequence.snapshot();
+    let ledger = &mut state["process"]["ledger"];
+    assert_eq!(
+        ledger["claims"]["yarn"],
+        json!({"kind":"exclusive_input","owner":"mill","lot":"yarn"})
+    );
+    assert_eq!(ledger["claims"].as_object().unwrap().len(), 6);
+    sequence.verify(&state, true, false).unwrap();
+    let mut forged = state.clone();
+    forged["process"]["ledger"]["claims"]["yarn"]["owner"] = json!("other");
+    assert!(sequence.verify(&forged, true, false).is_err());
+    state["process"]["ledger"]
+        .as_object_mut()
+        .unwrap()
+        .remove("claims");
+    sequence.verify(&state, true, false).unwrap();
+    state["process"]["ledger"]["reservations"] = json!([]);
+    assert!(sequence.verify(&state, true, false).is_err());
+}

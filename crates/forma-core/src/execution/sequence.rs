@@ -136,11 +136,16 @@ impl Sequence {
 
     pub(super) fn verify(&self, state: &Value, running: bool, has_tail: bool) -> Result<(), Error> {
         let mut replay = self.snapshot();
-        if matches!(self, Self::Routing(_)) {
-            super::receipts::match_legacy(
-                &mut replay["routing"]["stock"],
-                &state["routing"]["stock"],
-            );
+        let key = self.descriptor().inventory;
+        match self {
+            Self::Routing(_) => {
+                super::receipts::match_legacy(&mut replay[key]["stock"], &state[key]["stock"])
+            }
+            Self::Process(_) => crate::factory::inventory::match_legacy_claims(
+                &mut replay[key]["ledger"],
+                &state[key]["ledger"],
+            ),
+            _ => crate::factory::inventory::match_legacy_claims(&mut replay[key], &state[key]),
         }
         super::stage::match_legacy_trace(&mut replay, state, self.descriptor().inventory);
         // Older process/1 archives predate both window start fields. Compare

@@ -115,6 +115,14 @@ fn proof_needs_consecutive_load_on_every_shoe_and_cannot_consume_stock() {
     let mut short = a.clone();
     short.sample(&f, 100, Some(true)).unwrap();
     assert_eq!(short.status, "blocked");
+    let snapshot = short.snapshot();
+    assert_eq!(snapshot["claims"].as_object().unwrap().len(), 18);
+    for part in &short.plan.kit {
+        assert_eq!(
+            snapshot["claims"][&part.id],
+            json!({"kind":"exclusive_input","owner":"microquad","lot":part.id})
+        );
+    }
     a.sample(&f, 100, None).unwrap();
     a.sample(&f, 101, Some(true)).unwrap();
     assert_eq!(a.snapshot()["phase"], "return");

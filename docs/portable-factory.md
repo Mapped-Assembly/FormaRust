@@ -370,6 +370,29 @@ echo '"inspect"' | target/forma-default inventory "$slot"
   and writes, publishing the returned checkpoint if present before acknowledging.
   The Node experiment uses one synchronous writer with atomic rename.
 
+### Reading active claims
+
+Read `claims` alongside the existing reservation fields. Each entry identifies the
+current `lot`, its `owner` and the `kind` of claim. An empty map means no active
+claims. The map describes current custody and grants no authority to a caller.
+
+| Kind | Key | Owner and lifetime |
+| --- | --- | --- |
+| `exclusive_input` | Entity ID | The selected workcell owns the whole input while reserved. A blocked assembly keeps its entire kit. The mill retains active work and unopened inputs, excluding free offcuts and nested parts. An assay retains only unaccepted samples. |
+| `exclusive_tool` | Tool lot ID | The selected production workcell reserves the tool for its current operation. The tool survives consumption of the inputs. |
+| `transferable_hold` | Reservation operation ID | The journal records the reserving machine, exact `amount` and optional `tool`. When another hold consumes part of the lot, the remaining claim follows the remainder with its original owner and quantity. |
+
+For production, only the pending ticket claims inputs and tools. Its `machine`
+names the station within the workcell. Future tickets do not claim stock.
+For shared inventory, a different machine must acquire its own hold before it
+can act. A split never grants another machine permission to release or spend a hold.
+
+The map lives on the inventory journal, including routing's `routing.stock`,
+or on `process.ledger`, `assembly`, `assay` or `production` for pinned sequences.
+Replay derives claims from the pinned inputs and verified history. Older saves
+without the map retain their original reservation checks. When a map is present,
+it must match replay in full.
+
 ## Warehouse transactions (#114)
 
 Use the same virtual journal and host adapters as the two-machine experiment.
